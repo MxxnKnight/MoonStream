@@ -430,7 +430,17 @@ class MoonStreamServer(
         var zipOffset = 0L
         var total = joinedTotal
         var innerMime: String? = null
-        if (ZipStream.isZipArchive(SplitFiles.baseName(targetFile.fileName))) {
+        // Zip by name OR by first bytes — the same ..._mkv_zip.001
+        // blind spot as the player (moon's 2026-11-29 Thuruppu Gulan
+        // bug): the name check alone never ran the probe, so external
+        // players got raw archive bytes too.
+        val zipByName = ZipStream.isZipArchive(SplitFiles.baseName(targetFile.fileName))
+        val zipByMagic = if (zipByName) false else try {
+            ZipStream.isZipMagic(readJoinedRange(partsList, 0L, 4))
+        } catch (e: Exception) {
+            false
+        }
+        if (zipByName || zipByMagic) {
             val first = partsList.first()
             val key = "${first.channelId}:${first.messageId}:$joinedTotal"
             val probe = try {

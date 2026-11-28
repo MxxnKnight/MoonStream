@@ -73,6 +73,20 @@ object ZipStream {
     fun isZipArchive(baseName: String): Boolean =
         baseName.substringAfterLast('.', "").lowercase() == "zip"
 
+    /**
+     * A joined file is a zip when its first bytes are the local-file
+     * signature (PK\x03\x04), optionally after the spanning signature
+     * (PK\x07\x08) — the name can't be trusted: ..._mkv_zip.001 has no
+     * ".zip" extension, so isZipArchive missed it entirely (moon's
+     * 2026-11-29 Thuruppu Gulan bug) and the player read raw archive
+     * bytes. Only signatures parseLocal accepts count, so a file that
+     * passes this gate is one the probe can actually parse.
+     */
+    fun isZipMagic(head: ByteArray): Boolean {
+        val sig = u32(head, 0) ?: return false
+        return sig == SIG_LOCAL.toLong() || sig == SIG_SPANNING.toLong()
+    }
+
     // ZIP signatures (little-endian u32).
     private const val SIG_LOCAL = 0x04034b50
     private const val SIG_CENTRAL = 0x02014b50

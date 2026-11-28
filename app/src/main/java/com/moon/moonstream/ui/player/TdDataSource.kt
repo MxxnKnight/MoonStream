@@ -257,7 +257,18 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
         // a cryptic extractor error. Anything unparseable falls through to
         // plain joined playback, as today.
         var innerMime: String? = null
-        if (ZipStream.isZipArchive(SplitFiles.baseName(parsed.fileName))) {
+        // Detect a zip by name OR by its first bytes: ..._mkv_zip.001
+        // has no ".zip" extension, so the name check alone missed it
+        // (moon's 2026-11-29 Thuruppu Gulan bug) and the player read
+        // raw archive bytes. The 4-byte read is the chunk playback
+        // fetches anyway; if it fails, fall back to the name alone.
+        val zipByName = ZipStream.isZipArchive(SplitFiles.baseName(parsed.fileName))
+        val zipByMagic = if (zipByName) false else try {
+            ZipStream.isZipMagic(readJoinedAt(0L, 4))
+        } catch (e: Exception) {
+            false
+        }
+        if (zipByName || zipByMagic) {
             val first = parts.first()
             val key = "${first.channelId}:${first.messageId}:$size"
             val probe = try {
