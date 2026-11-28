@@ -18,12 +18,9 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +45,7 @@ import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -79,7 +77,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -124,11 +121,10 @@ import com.moon.moonstream.ui.components.MsToggle
 import com.moon.moonstream.ui.state.AppUiState
 import com.moon.moonstream.ui.theme.MsColors
 import java.util.Locale
-import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Thousands separator for the scan panel stats. */
+/** Thousands separator for the scan card stats. */
 private fun formatScanCount(n: Int): String =
     String.format(Locale.US, "%,d", n)
 
@@ -302,7 +298,7 @@ fun ChannelsScreen(
         }
     }
 
-    // When a run finishes: refresh counts, then auto-dismiss the panel.
+    // When a run finishes: refresh counts, then auto-dismiss the finished card.
     LaunchedEffect(panelFinished) {
         if (panelFinished) {
             reloadChannels(silent = true)
@@ -451,26 +447,23 @@ fun ChannelsScreen(
                     // the title it ran out of room and "Stop" wrapped
                     // into a vertical stack (moon's 2026-11-09 screenshot).
                     if (!scanning) {
-                        ScanAllButton(
-                            scanning = false,
-                            doneCount = doneCount,
-                            total = scanMap.size.coerceAtLeast(channels.size),
-                            onClick = ::scanAll,
-                            onStop = { ScanService.stop(context) },
-                        )
+                        ScanAllButton(onClick = ::scanAll)
                     }
                 }
             }
 
-            if (scanning) {
+            if (scanning || (panelFinished && panelVisible)) {
                 item(key = "scanning") {
-                    ScanAllButton(
-                        scanning = true,
+                    ScanStatusCard(
+                        scanning = scanning,
+                        finished = panelFinished,
                         doneCount = recheck?.done ?: doneCount,
                         total = recheck?.total ?: scanMap.size.coerceAtLeast(channels.size),
                         statusText = recheck?.let { "Re-checking ${it.done}/${it.total}…" },
-                        onClick = ::scanAll,
+                        stats = ScanStats(totals.indexed, totals.existing, totals.unmatched, totals.checked),
+                        isRecheck = recheck != null,
                         onStop = { ScanService.stop(context) },
+                        onDismissFinished = { ScanUiState.dismissPanel() },
                     )
                 }
             }
@@ -673,17 +666,6 @@ fun ChannelsScreen(
                 Spacer(Modifier.height(150.dp))
             }
         }
-
-        ScanResultsPanel(
-            visible = panelVisible,
-            finished = panelFinished,
-            stats = ScanStats(totals.indexed, totals.existing, totals.unmatched, totals.checked),
-            isRecheck = recheck != null,
-            onClose = { ScanUiState.dismissPanel() },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 112.dp),
-        )
 
         // Fixed bulk bar (moon's 2026-11-09): while selecting unmatched
         // files the action buttons stay pinned above the navigation pill,
@@ -920,124 +902,6 @@ data class ScanStats(
     val checked: Int,
 )
 
-/**
- * Floating scan results panel, TeleStremio-style (item 26).
- * Eyebrow "SCAN", title "Scanning…" while live with four ticking stats,
- * flips to "Last scan finished" with final numbers, auto-dismisses after ~4s.
- * X button and horizontal swipe dismiss it manually. Coexists with the
- * per-channel progress bars (panel = totals, rows = per-channel).
- */
-@Composable
-private fun ScanResultsPanel(
-    visible: Boolean,
-    finished: Boolean,
-    stats: ScanStats,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-    isRecheck: Boolean = false,
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
-        modifier = modifier,
-    ) {
-        var dragTotal by remember { mutableStateOf(0f) }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { dragTotal = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragTotal += dragAmount },
-                        onDragEnd = { if (abs(dragTotal) > 80) onClose() },
-                    )
-                }
-                .clip(RoundedCornerShape(20.dp))
-                .background(MsColors.Surface)
-                .border(1.dp, MsColors.Divider, RoundedCornerShape(20.dp))
-                .padding(16.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (isRecheck) "RE-CHECK" else "SCAN",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MsColors.TextSecondary,
-                        letterSpacing = 2.sp,
-                    )
-                    BareIconButton(
-                        icon = Icons.Filled.Close,
-                        contentDescription = "Dismiss",
-                        onClick = onClose,
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (finished) {
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(MsColors.Accent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                tint = MsColors.OnAccent,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        when {
-                            isRecheck && finished -> "Re-check finished"
-                            isRecheck -> "Re-checking…"
-                            finished -> "Last scan finished"
-                            else -> "Scanning…"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MsColors.TextPrimary,
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    ScanStatCell(
-                        value = stats.indexed,
-                        label = "Indexed",
-                        modifier = Modifier.weight(1f),
-                    )
-                    ScanStatCell(
-                        value = stats.existing,
-                        label = if (isRecheck) "Skipped" else "Existing",
-                        modifier = Modifier.weight(1f),
-                    )
-                    ScanStatCell(
-                        value = stats.unmatched,
-                        label = "Unmatched",
-                        modifier = Modifier.weight(1f),
-                    )
-                    ScanStatCell(
-                        value = stats.checked,
-                        label = "Checked",
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
 @Composable
 private fun ScanStatCell(value: Int, label: String, modifier: Modifier = Modifier) {
     Column(
@@ -1063,43 +927,81 @@ private fun ScanStatCell(value: Int, label: String, modifier: Modifier = Modifie
     }
 }
 
+/**
+ * The scan status card (moon's 2026-11-28): the floating SCAN panel is
+ * gone — its counters now live in the top bar with the progress bar.
+ * One card, two states:
+ * - Live: status + progress + Stop, with the four counters below.
+ *   X collapses it to the slim pill (scan keeps running); tapping the
+ *   pill expands it again. A new scan always starts expanded.
+ * - Finished: "Last scan finished" with the final numbers, then it
+ *   goes away by itself after a few seconds (same as the old panel).
+ * Coexists with the per-channel progress bars (card = totals, rows =
+ * per-channel).
+ */
 @Composable
-private fun ScanAllButton(
+private fun ScanStatusCard(
     scanning: Boolean,
+    finished: Boolean,
     doneCount: Int,
     total: Int,
-    onClick: () -> Unit,
-    onStop: () -> Unit = {},
-    /** Re-check runs pass their own status line ("Re-checking 120/1838…"). */
-    statusText: String? = null,
+    statusText: String?,
+    stats: ScanStats,
+    isRecheck: Boolean,
+    onStop: () -> Unit,
+    onDismissFinished: () -> Unit,
 ) {
-    when {
-        scanning -> {
-            val progress = if (total > 0) doneCount.toFloat() / total else 0f
-            // iOS style (moon's 2026-11-09): the old scanning state was a
-            // tall CircleShape column — a dark cylinder with Stop crammed
-            // inside. Now it's one horizontal pill, same 14dp corners and
-            // gray fill as the idle MsOutlinePill: status + thin progress
-            // bar + red Stop, all in a row. It lives on its own full-width
-            // row (not squeezed next to the "Channels" title), the bar
-            // flexes to fill the middle, and both texts are single-line
-            // so "Stop" can never wrap into a vertical stack again.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(MsColors.SurfaceAlt)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = statusText ?: "Scanning $doneCount/$total…",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MsColors.TextPrimary,
-                    maxLines = 1,
-                )
+    var collapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(scanning) { if (scanning) collapsed = false }
+
+    val expanded = !collapsed || finished
+    val progress = if (total > 0) doneCount.toFloat() / total else 0f
+    val title = when {
+        isRecheck && finished -> "Re-check finished"
+        isRecheck -> statusText ?: "Re-checking…"
+        finished -> "Last scan finished"
+        else -> statusText ?: "Scanning $doneCount/$total…"
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(MsColors.SurfaceAlt)
+            .clickable(enabled = scanning && !expanded) { collapsed = false }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (finished) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(MsColors.Accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MsColors.OnAccent,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MsColors.TextPrimary,
+                maxLines = 1,
+                modifier = if (expanded) Modifier.weight(1f) else Modifier,
+            )
+            if (!expanded) {
+                // Slim pill: the progress bar flexes in the middle (same
+                // layout as the old top bar), Stop stays on the right.
                 LinearProgressIndicator(
                     progress = progress,
                     modifier = Modifier
@@ -1109,31 +1011,106 @@ private fun ScanAllButton(
                     color = MsColors.Accent,
                     trackColor = MsColors.TrackOff,
                 )
-                // Stop-scan (moon's 2026-11-07): cancelling the scan
-                // ends the service and clears its notification at once.
-                Text(
-                    text = "Stop",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFFF453A),
-                    maxLines = 1,
+            }
+            if (scanning) {
+                // Stop-scan (moon's 2026-11-07): cancelling the scan ends
+                // the service and clears its notification at once. A real
+                // red pill now, not bare text (moon's 2026-11-28).
+                Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFFFF453A).copy(alpha = 0.15f))
                         .clickable(onClick = onStop)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Stop",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFFF453A),
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (expanded) {
+                // Close: a real round button with a visible background,
+                // not a bare X (moon's 2026-11-28). Live it collapses to
+                // the slim pill; finished it dismisses the card.
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(MsColors.TrackOff)
+                        .clickable(onClick = { if (finished) onDismissFinished() else collapsed = true }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = if (finished) "Dismiss" else "Collapse",
+                        tint = MsColors.TextSecondary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else {
+                Icon(
+                    Icons.Filled.KeyboardArrowDown,
+                    contentDescription = "Expand",
+                    tint = MsColors.TextSecondary,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
-        // iOS secondary (moon's 2026-11-07): the top Scan All button
-        // was the one blue primary left on this screen — the other
-        // three actions are already gray pills with blue text. Making
-        // it match keeps the whole screen one consistent iOS style.
-        else -> MsOutlinePill(
-            text = "Scan All Now",
-            onClick = onClick,
-            fontSize = 14,
-        )
+        if (expanded) {
+            LinearProgressIndicator(
+                progress = progress,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+                color = MsColors.Accent,
+                trackColor = MsColors.TrackOff,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ScanStatCell(
+                    value = stats.indexed,
+                    label = "Indexed",
+                    modifier = Modifier.weight(1f),
+                )
+                ScanStatCell(
+                    value = stats.existing,
+                    label = if (isRecheck) "Skipped" else "Existing",
+                    modifier = Modifier.weight(1f),
+                )
+                ScanStatCell(
+                    value = stats.unmatched,
+                    label = "Unmatched",
+                    modifier = Modifier.weight(1f),
+                )
+                ScanStatCell(
+                    value = stats.checked,
+                    label = "Checked",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
     }
+}
+
+// iOS secondary (moon's 2026-11-07): the top Scan All button was the one
+// blue primary left on this screen — the other three actions are already
+// gray pills with blue text. Making it match keeps the whole screen one
+// consistent iOS style.
+@Composable
+private fun ScanAllButton(onClick: () -> Unit) {
+    MsOutlinePill(
+        text = "Scan All Now",
+        onClick = onClick,
+        fontSize = 14,
+    )
 }
 
 /**
