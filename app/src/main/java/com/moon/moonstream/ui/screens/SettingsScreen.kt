@@ -612,83 +612,6 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
     }
 
     @Composable
-    fun ServerSection() {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .padding(bottom = 100.dp), // clear the floating nav pill
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SettingRow(
-                title = "Server port",
-                info = "The port the Stremio addon server listens on. Change it only if another app already uses this port. The manifest link on the Home screen updates automatically.",
-            ) {
-                MsTextField(
-                    value = portText,
-                    onValueChange = {
-                        portText = it
-                        it.toIntOrNull()?.let { p -> if (p in 1..65535) AppUiState.port = p }
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(120.dp),
-                )
-            }
-            // 2026-11-18: Start on boot, Auto Sleep, Server Off Mode, Public
-            // host, Prefer Tailscale and Use Tailscale address were removed —
-            // none was wired to anything (moon's audit). The boot permission
-            // is still in the manifest; a real start-on-boot needs a
-            // BootReceiver + service start, which was never built.
-        }
-    }
-
-    @Composable
-    fun ScanningSection() {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-                .padding(bottom = 100.dp), // clear the floating nav pill
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            SettingRow(
-                title = "Auto-scan new content",
-                info = "When on, the app quietly checks your channels for new files in the background and adds them to the library by itself.",
-            ) {
-                MsToggle(checked = autoScan, onCheckedChange = { autoScan = it; ScanPrefs.setAutoScan(context, it); MsToast.show("Saved") })
-            }
-            // v0.3.1: the "Match confidence" slider was removed — moon noted no
-            // other app has it; matching strictness is handled internally.
-            // 2026-11-18: Scan interval, Anime handling, Index new posts and
-            // Live search fallback were removed — they were never wired to
-            // anything (moon's audit). Anime handling lives in the per-channel
-            // anime tag + Anime numbering under Metadata.
-            SettingRow(
-                title = "Show catalogs in Stremio",
-                info = "Lists your library as browsable rows (catalogs) inside Stremio and Nuvio, not just through search. When off, search still works — re-add the addon to see the change.",
-            ) {
-                MsToggle(checked = showCatalogs, onCheckedChange = { showCatalogs = it; ScanPrefs.setShowCatalogs(context, it); MsToast.show("Saved") })
-            }
-            SettingRow(
-                title = "Latest and Popular rows",
-                info = "Adds Latest and Popular rows to your catalogs in Stremio and Nuvio — Latest is what was added most recently, Popular is what you play most. Re-add the addon to see new rows.",
-            ) {
-                MsToggle(checked = latestPopular, onCheckedChange = { latestPopular = it; ScanPrefs.setShowLatestPopular(context, it); MsToast.show("Saved") })
-            }
-            SettingRow(
-                title = "Replace same quality",
-                info = "When the same file appears again in the same quality, the newer copy replaces the older one in the library. Your Telegram files are never deleted.",
-            ) {
-                MsToggle(checked = replaceSameQuality, onCheckedChange = { replaceSameQuality = it; ScanPrefs.setReplaceSameQuality(context, it); MsToast.show("Saved") })
-            }
-            // "Skip exact duplicates" not added: "Duplicate protection" in
-            // Appearance & Library already does exactly this.
-        }
-    }
-
-    @Composable
     fun MetadataSection() {
         Column(
             modifier = Modifier
@@ -900,6 +823,22 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                 .padding(bottom = 100.dp), // clear the floating nav pill
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            // Moved here from the removed Server section (moon's 2026-11-29):
+            // the port was its only row.
+            SettingRow(
+                title = "Server port",
+                info = "The port the Stremio addon server listens on. Change it only if another app already uses this port. The manifest link on the Home screen updates automatically.",
+            ) {
+                MsTextField(
+                    value = portText,
+                    onValueChange = {
+                        portText = it
+                        it.toIntOrNull()?.let { p -> if (p in 1..65535) AppUiState.port = p }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(120.dp),
+                )
+            }
             SettingRow(
                 title = "Cache MB",
                 info = "How much phone storage the app may use for its cache — update downloads, thumbnails, and video Telegram downloaded for playback (see Stream cache below). Oldest files go first when it runs over.",
@@ -1188,6 +1127,40 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                     onCheckedChange = { AppUiState.setAmoledCardBorders(it, context) },
                 )
             }
+            // Moved here from the removed Scanning & Matching section
+            // (moon's 2026-11-29): these four build and show the library.
+            SettingRow(
+                title = "Auto-scan new content",
+                info = "When on, the app quietly checks your channels for new files in the background and adds them to the library by itself.",
+            ) {
+                MsToggle(checked = autoScan, onCheckedChange = { autoScan = it; ScanPrefs.setAutoScan(context, it); MsToast.show("Saved") })
+            }
+            // v0.3.1: the "Match confidence" slider was removed — moon noted no
+            // other app has it; matching strictness is handled internally.
+            // 2026-11-18: Scan interval, Anime handling, Index new posts and
+            // Live search fallback were removed — they were never wired to
+            // anything (moon's audit). Anime handling lives in the per-channel
+            // anime tag + Anime numbering under Metadata.
+            SettingRow(
+                title = "Show catalogs in Stremio",
+                info = "Lists your library as browsable rows (catalogs) inside Stremio and Nuvio, not just through search. When off, search still works — re-add the addon to see the change.",
+            ) {
+                MsToggle(checked = showCatalogs, onCheckedChange = { showCatalogs = it; ScanPrefs.setShowCatalogs(context, it); MsToast.show("Saved") })
+            }
+            SettingRow(
+                title = "Latest and Popular rows",
+                info = "Adds Latest and Popular rows to your catalogs in Stremio and Nuvio — Latest is what was added most recently, Popular is what you play most. Re-add the addon to see new rows.",
+            ) {
+                MsToggle(checked = latestPopular, onCheckedChange = { latestPopular = it; ScanPrefs.setShowLatestPopular(context, it); MsToast.show("Saved") })
+            }
+            SettingRow(
+                title = "Replace same quality",
+                info = "When the same file appears again in the same quality, the newer copy replaces the older one in the library. Your Telegram files are never deleted.",
+            ) {
+                MsToggle(checked = replaceSameQuality, onCheckedChange = { replaceSameQuality = it; ScanPrefs.setReplaceSameQuality(context, it); MsToast.show("Saved") })
+            }
+            // "Skip exact duplicates" not added: "Duplicate protection" in
+            // Appearance & Library already does exactly this.
         }
     }
 
@@ -1620,8 +1593,6 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
 
             // iOS-style grouped settings (moon's iOS rebuild 2026-11-04).
             IosGroup {
-                IosNavRow("Server") { AppUiState.settingsRoute = "Server" }
-                IosNavRow("Scanning & Matching") { AppUiState.settingsRoute = "Scanning & Matching" }
                 IosNavRow("Metadata") { AppUiState.settingsRoute = "Metadata" }
                 IosNavRow("Streaming & Storage") { AppUiState.settingsRoute = "Streaming & Storage" }
                 IosNavRow("Playback") { AppUiState.settingsRoute = "Playback" }
@@ -1671,8 +1642,6 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                 modifier = Modifier.weight(1f),
             ) {
                 when (route) {
-                    "Server" -> ServerSection()
-                    "Scanning & Matching" -> ScanningSection()
                     "Metadata" -> MetadataSection()
                     "Streaming & Storage" -> StreamingSection()
                     "Playback" -> PlaybackSection()
