@@ -2,6 +2,7 @@ package com.moon.webmock
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moon.webmock.screens.PlayerLooks
 import com.moon.webmock.screens.PlayerScreen
+import com.moon.webmock.screens.SplashLooks
+import com.moon.webmock.screens.SplashScreen
 import com.moon.webmock.screens.StatsScreen
 import com.moon.webmock.theme.MoonStreamTheme
 import com.moon.webmock.theme.MsColors
@@ -46,13 +50,15 @@ import com.moon.webmock.theme.doto
 private enum class MockScreen(val label: String) {
     STATS("Stats"),
     PLAYER("Player"),
+    SPLASH("Splash"),
 }
 
 @Composable
 fun App() {
     MoonStreamTheme {
-        var screen by remember { mutableStateOf(MockScreen.PLAYER) }
+        var screen by remember { mutableStateOf(MockScreen.SPLASH) }
         var look by remember { mutableStateOf(PlayerLooks.current) }
+        var splashLook by remember { mutableStateOf(SplashLooks.current) }
 
         // The pill rows, shared by the normal and compact bar layouts.
         @Composable
@@ -101,6 +107,34 @@ fun App() {
                                 if (selected) MsColors.Accent else Color.Transparent,
                             )
                             .clickable { look = option }
+                            .padding(horizontal = 16.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+
+        @Composable
+        fun SplashLookPills() {
+            // Six pills — scrolls sideways on a narrow window.
+            Row(
+                modifier = Modifier
+                    .background(MsColors.SurfaceAlt, RoundedCornerShape(50))
+                    .padding(4.dp)
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                SplashLooks.all.forEach { option ->
+                    val selected = splashLook.id == option.id
+                    Text(
+                        option.label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) MsColors.OnAccent else MsColors.TextSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (selected) MsColors.Accent else Color.Transparent,
+                            )
+                            .clickable { splashLook = option }
                             .padding(horizontal = 16.dp, vertical = 7.dp),
                     )
                 }
@@ -181,6 +215,32 @@ fun App() {
                         }
                     }
                 }
+                // Splash picker: six designs + what the picked one is.
+                // (Its own row in both bar layouts — six pills don't fit
+                // in the merged compact row.)
+                if (screen == MockScreen.SPLASH) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Look",
+                            style = MaterialTheme.typography.bodyMedium.doto(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MsColors.TextSecondary,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        SplashLookPills()
+                    }
+                    Text(
+                        splashLook.blurb,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MsColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                }
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -198,6 +258,15 @@ fun App() {
                             StatsScreen(onBack = {})
                         }
                         MockScreen.PLAYER -> PlayerScreen(look)
+                        MockScreen.SPLASH -> Box(
+                            modifier = Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth()
+                                .fillMaxHeight()
+                                .background(Color.Black),
+                        ) {
+                            SplashScreen(splashLook)
+                        }
                     }
                 }
             }
