@@ -60,7 +60,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
-enum class FixMode { FIX_TITLE, FIX_FILE, LINK }
+enum class FixMode { FIX_TITLE, FIX_FILE, LINK, MERGE }
 
 /**
  * What the user picked in the sheet. `action` is "pick" for a normal
@@ -89,6 +89,8 @@ data class MetaPick(
  * - FIX_TITLE: re-match a wrongly indexed title (Apply updates the row).
  * - FIX_FILE: re-match a single wrongly indexed file (Apply moves the file).
  * - LINK: link an unmatched file to an existing entry / new episode / new entry.
+ * - MERGE: merge this entry into an already-indexed entry (its files move
+ *   there, this entry is deleted).
  *
  * Search hits TMDB (needs the user's API key from Settings) or Kitsu for
  * anime (keyless). Results show real poster art.
@@ -109,6 +111,8 @@ fun MetadataFixSheet(
     initialQuery: String = "",
     /** Telegram caption of the file (LINK mode only) — shown under the filename. */
     caption: String = "",
+    /** MERGE mode only: the entry being merged — never offered as its own target. */
+    excludeMediaId: Long? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -172,6 +176,7 @@ fun MetadataFixSheet(
         FixMode.FIX_TITLE -> "Fix Metadata — This Title"
         FixMode.FIX_FILE -> "Fix Metadata — This File"
         FixMode.LINK -> "Link to Title"
+        FixMode.MERGE -> "Merge into Entry"
     }
 
     // Manual search (moon's 2026-11-06): the old debounced live search
@@ -202,7 +207,9 @@ fun MetadataFixSheet(
                 // knows custom content, so no API call at all.
                 val isCustomSearch = searchType == "custom"
                 val isAnimeSearch = searchType == "anime"
-                val provider = if (isCustomSearch) emptyList()
+                // MERGE searches the local library only — the target
+                // must be an already-indexed entry, never a new one.
+                val provider = if (isCustomSearch || mode == FixMode.MERGE) emptyList()
                 else MetadataMatcher.searchTitles(
                     query = query,
                     // Anime goes through Kitsu; otherwise use the toggle —
@@ -211,7 +218,7 @@ fun MetadataFixSheet(
                     isAnime = isAnimeSearch,
                     tmdbKey = key,
                 )
-                if (mode != FixMode.LINK && mode != FixMode.FIX_FILE) {
+                if (mode != FixMode.LINK && mode != FixMode.FIX_FILE && mode != FixMode.MERGE) {
                     provider
                 } else {
                     // Local first (moon's 2026-11-14): entries the providers
@@ -235,7 +242,8 @@ fun MetadataFixSheet(
                             searchType == "series" -> it.type == "series" || it.type == "anime"
                             else -> it.type == "movie"
                         }
-                        typeOk && normalizeTitle(it.title) !in providerNorms
+                        typeOk && normalizeTitle(it.title) !in providerNorms &&
+                            (excludeMediaId == null || it.id != excludeMediaId)
                     }
                     localOnly.map {
                         EnrichedMeta(
@@ -317,6 +325,7 @@ fun MetadataFixSheet(
                         FixMode.FIX_TITLE -> "Currently: $currentTitle. Search and pick the correct title — the entry's metadata will be updated."
                         FixMode.FIX_FILE -> "Currently filed under: $currentTitle. Search and pick the correct title — this file will be moved there."
                         FixMode.LINK -> "" // unreachable — LINK has its own header above
+                        FixMode.MERGE -> "Currently: $currentTitle. Search and pick the entry to merge this one into — its files and resume spots move there, and this entry is deleted."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MsColors.TextSecondary,
@@ -336,7 +345,8 @@ fun MetadataFixSheet(
                     selected = null
                     searched = false
                 },
-                hint = if (mode == FixMode.LINK || mode == FixMode.FIX_FILE) "Search your library or online"
+                hint = if (mode == FixMode.MERGE) "Search your library"
+                else if (mode == FixMode.LINK || mode == FixMode.FIX_FILE) "Search your library or online"
                 else "Search title or IMDb ID (e.g. tt0320661)",
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -477,7 +487,10 @@ fun MetadataFixSheet(
                             // with an IMDb id is "in library" only when THAT
                             // id matched — sharing a title with another
                             // work's entry doesn't count.
-                            val inLibrary = if (!r.imdbId.isNullOrBlank()) {
+                            // MERGE lists the library itself — the badge
+                            // would mark every row, so it stays off.
+                            val inLibrary = if (mode == FixMode.MERGE) false
+                            else if (!r.imdbId.isNullOrBlank()) {
                                 libraryKeys.contains(r.imdbId)
                             } else {
                                 libraryKeys.contains(normalizeTitle(r.title))
@@ -544,7 +557,9 @@ fun MetadataFixSheet(
                 }
             }
             LimePillButton(
-                text = if (mode == FixMode.LINK) "Link to selected title" else "Apply — update metadata",
+                text = if (mode == FixMode.LINK) "Link to selected title"
+                else if (mode == FixMode.MERGE) "Merge into selected entry"
+                else "Apply — update metadata",
                 onClick = {
                     selected?.let {
                         onApply(

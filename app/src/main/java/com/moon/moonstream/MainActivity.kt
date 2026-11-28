@@ -329,6 +329,14 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         backStack.add(screen)
     }
 
+    fun goReplace(screen: AppScreen) {
+        // Swap the top screen (a Detail deleted by a merge) so Back
+        // lands on the screen underneath, not the deleted one.
+        slideDir = 1
+        backStack.removeLast()
+        backStack.add(screen)
+    }
+
     fun goTab(screen: AppScreen) {
         // Tab switch: direction follows the pill (a tab to the right
         // comes from the right, to the left from the left). From a
@@ -526,6 +534,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                             mediaId = screen.mediaId,
                             onBack = { back() },
                             onOpenCreate = { prefill -> go(AppScreen.Create(prefill)) },
+                            onOpenDetail = { id -> goReplace(AppScreen.Detail(id)) },
                             onPlayInApp = { videoUrl, title, mediaTitle, mediaId, streamFileId ->
                                 openPlayer(videoUrl, title, mediaTitle, mediaId, streamFileId)
                             },

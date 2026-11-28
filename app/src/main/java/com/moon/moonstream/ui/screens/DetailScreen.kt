@@ -39,9 +39,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.CallMerge
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -134,6 +134,7 @@ fun DetailScreen(
     mediaId: Long,
     onBack: () -> Unit,
     onOpenCreate: (CreatePrefill) -> Unit = {},
+    onOpenDetail: (Long) -> Unit = {},
     onPlayInApp: (
         videoUrl: String, title: String, mediaTitle: String,
         mediaId: Long, streamFileId: Long,
@@ -667,6 +668,45 @@ fun DetailScreen(
         }
     }
 
+    /** Merge this entry into the picked one (moon's 2026-11-28): its
+     *  files, subtitles and resume spots move to the target, this
+     *  entry is deleted, and the target's Detail opens in its place.
+     *  (The picked entry keeps its own title and poster.) */
+    fun applyMerge(picked: MetaPick) {
+        val targetId = picked.mediaId ?: return
+        val sourceId = m.id
+        if (targetId == sourceId) return
+        scope.launch(Dispatchers.IO) {
+            // stream_files and subtitle_files both carry a unique
+            // (channelId, messageId) index, so a plain move would throw
+            // when the target already holds the same file — drop the
+            // source's duplicate rows first (the target keeps its copy).
+            val targetStreamKeys = db.streamDao().listByMedia(targetId)
+                .map { it.channelId to it.messageId }.toSet()
+            db.streamDao().listByMedia(sourceId)
+                .filter { (it.channelId to it.messageId) in targetStreamKeys }
+                .forEach { db.streamDao().deleteById(it.id) }
+            val targetSubKeys = db.subtitleDao().listByMedia(targetId)
+                .map { it.channelId to it.messageId }.toSet()
+            db.subtitleDao().listByMedia(sourceId)
+                .filter { (it.channelId to it.messageId) in targetSubKeys }
+                .forEach { db.subtitleDao().delete(it.id) }
+            db.streamDao().moveAllToMedia(sourceId, targetId)
+            db.subtitleDao().moveAllToMedia(sourceId, targetId)
+            // Resume spots follow the files (the Library merge doesn't
+            // do this yet — the move helper exists for exactly this).
+            db.watchProgressDao().moveAllToMedia(sourceId, targetId)
+            db.mediaDao().deleteById(sourceId)
+            db.mediaDao().refreshAggregates(targetId, System.currentTimeMillis())
+            // Safety net: delete any entries left empty (moon's 2026-11-04).
+            db.mediaDao().deleteEmpty()
+            withContext(Dispatchers.Main) {
+                MsToast.show("Merged into ${picked.title}")
+                onOpenDetail(targetId)
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -802,7 +842,7 @@ fun DetailScreen(
                 }
             }
 
-            // Three equal pill buttons: Play / Copy / Subtitle.
+            // Three equal pill buttons: Play / Merge / Subtitle.
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -816,16 +856,14 @@ fun DetailScreen(
                     icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
                 )
                 MsOutlinePill(
-                    text = "Copy",
-                    onClick = {
-                        val first = files.firstOrNull()
-                        if (first != null) copyLink(first)
-                        else MsToast.show("No files to link")
-                    },
+                    // Merge (moon's 2026-11-28): the main Copy was useless
+                    // — each stream row has its own copy button. This
+                    // merges the whole entry into a picked library entry.
+                    text = "Merge",
+                    onClick = { fixMode = FixMode.MERGE },
                     modifier = Modifier.weight(1f),
                     fontSize = 13,
-                    // Lucide icons (moon's 2026-11-10 picks): copy.
-                    icon = ImageVector.vectorResource(R.drawable.ic_lucide_copy),
+                    icon = Icons.Outlined.CallMerge,
                 )
                 MsOutlinePill(
                     // "Subtitle" not "Add Subtitle" (moon's 2026-11-10):
@@ -1029,11 +1067,13 @@ fun DetailScreen(
             onDismiss = { fixMode = null; fixFile = null },
             mediaType = sheetType,
             initialQuery = fixFile?.fileName ?: m.title,
+            excludeMediaId = m.id,
             onApply = { picked ->
                 when (mode) {
                     FixMode.FIX_TITLE -> applyFixTitle(picked)
                     FixMode.FIX_FILE -> fixFile?.let { applyFixFile(it, picked) }
                     FixMode.LINK -> Unit // not used on this screen
+                    FixMode.MERGE -> applyMerge(picked)
                 }
                 fixMode = null
                 fixFile = null
