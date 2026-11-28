@@ -99,9 +99,13 @@ fun LogsScreen(onBack: () -> Unit) {
                 color = MsColors.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
+            // iOS .mini buttons (moon's 2026-11-28): same 12sp + compact
+            // padding as the Library Select/Filters pills — about 30dp
+            // tall instead of the old ~46dp big buttons.
             MsOutlinePill(
                 text = "Copy",
-                fontSize = 13,
+                fontSize = 12,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                 onClick = {
                     val all = lines.joinToString("\n") { "${it.time} [${it.tag}] ${it.message}" }
                     clipboard.setText(AnnotatedString(all))
@@ -111,7 +115,8 @@ fun LogsScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             MsOutlinePill(
                 text = "Clear",
-                fontSize = 13,
+                fontSize = 12,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                 onClick = {
                     com.moon.moonstream.util.AppLog.clear()
                     refresh()
@@ -121,7 +126,8 @@ fun LogsScreen(onBack: () -> Unit) {
             Spacer(Modifier.width(8.dp))
             MsOutlinePill(
                 text = "Refresh",
-                fontSize = 13,
+                fontSize = 12,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                 onClick = { refresh() },
             )
         }
