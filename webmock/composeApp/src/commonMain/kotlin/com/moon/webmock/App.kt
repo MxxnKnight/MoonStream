@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.moon.webmock.screens.PlayerLooks
 import com.moon.webmock.screens.PlayerScreen
+import com.moon.webmock.screens.SplashLook
 import com.moon.webmock.screens.SplashLooks
 import com.moon.webmock.screens.SplashScreen
 import com.moon.webmock.screens.StatsScreen
@@ -58,7 +59,7 @@ fun App() {
     MoonStreamTheme {
         var screen by remember { mutableStateOf(MockScreen.SPLASH) }
         var look by remember { mutableStateOf(PlayerLooks.current) }
-        var splashLook by remember { mutableStateOf(SplashLooks.current) }
+        var splashLook by remember { mutableStateOf(SplashLook.MOON_PHASES) }
 
         // The pill rows, shared by the normal and compact bar layouts.
         @Composable

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -26,13 +27,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -54,27 +58,19 @@ import com.moon.webmock.generated.resources.poster_wall_8
 import com.moon.webmock.theme.MsColors
 import org.jetbrains.compose.resources.painterResource
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.random.Random
 
 // ---------------------------------------------------------------------------
-// Splash looks (moon's 2026-11-29): six full splash DESIGNS to pick from,
-// each running on a ~2.4s loop so he can watch it replay — the phone
-// shows the splash once for ~2s, then goes Home. Webmock only — nothing
-// goes into the app until he picks.
-// - Phases: a crescent fills into a full moon as the app connects; the
-//   moon itself is the loader, no spinner.
-// - Posters: the library as a blurred poster wall behind the logo. The
-//   photos here are stand-ins (picsum seeds) — the real one uses his
-//   library posters.
-// - Signal: blue rings ripple out from the logo like a broadcast signal.
-// - Title: black bars slide in, the logo fades up like a film title,
-//   then the bars slide away.
-// - Minimal: just the logo, bigger, with a hairline progress line.
-// - Current: the splash he has today, exactly as it is — a control, so
-//   the new ones can be judged against it. Correction to the pitch:
-//   the current splash already follows the accent, so under Moon Blue
-//   its glows are blue, not gold (the "gold" in the code comments is
-//   stale from the original NoxMedia design). There is no gold to swap.
+// Splash looks — ROUND 2 (moon's 2026-11-29 verdict: "none of your
+// animations look good in front of the current one"). Round 1 was too
+// flat next to it, so round 2 reworks all five with the same craft the
+// current one has — layered depth, slow drift, a real outro — and adds
+// Aurora, a new contender in the current splash's own ambient family.
+// Current is untouched, still the control to beat. Each preview loops
+// its ~2.4s cycle; the phone shows it once for ~2s, then goes Home.
+// Webmock only — nothing goes into the app until he picks.
 // ---------------------------------------------------------------------------
 
 /** Which splash design to draw. */
@@ -82,27 +78,32 @@ enum class SplashLook(val id: String, val label: String, val blurb: String) {
     MOON_PHASES(
         "phases",
         "Phases",
-        "A crescent fills into a full moon as the app connects — the moon itself is the loader.",
+        "A crescent fills into a full moon over a twinkling starfield — the moon rises and glows as the app connects.",
     ),
     POSTER_WALL(
         "posters",
         "Posters",
-        "Your library posters as a blurred wall behind the logo. Stand-in photos here — the real one uses your library.",
+        "Your library posters drift past like a filmstrip behind the logo — slow scroll, heavy vignette. Stand-in photos here.",
     ),
     SIGNAL_RINGS(
         "signal",
         "Signal",
-        "Blue rings ripple out from the logo like a broadcast signal while it connects.",
+        "A radar sweep circles the logo while rings ripple out — the signal finding its way home.",
     ),
     TITLE_CARD(
         "title",
         "Title",
-        "Black bars slide in, the logo fades up like a film title, then the bars slide away.",
+        "Black bars slide in over a drifting nebula, the title letters fade up one by one, then the bars slide away.",
     ),
     MINIMAL(
         "minimal",
         "Minimal",
-        "Just the logo, bigger, with a hairline progress line. Nothing else.",
+        "The logo blooms in with a soft glow, a hairline progress line with a travelling light. Nothing else.",
+    ),
+    AURORA(
+        "aurora",
+        "Aurora",
+        "Northern lights in Moon Blue and violet flowing behind the logo — the current splash's ambient idea, but alive.",
     ),
     /** The splash as it is today — the baseline for comparison. */
     CURRENT(
@@ -166,6 +167,35 @@ private fun BottomStatus(content: @Composable () -> Unit = { ConnectingLabel() }
     }
 }
 
+/** One twinkling star: position as fractions, size in dp, twinkle phase. */
+private data class Star(val x: Float, val y: Float, val size: Float, val phase: Float)
+
+/** A fixed starfield (same stars every loop) with a slow twinkle. */
+@Composable
+private fun Starfield(p: Float, count: Int = 42, seed: Int = 7, modifier: Modifier = Modifier) {
+    val stars = remember(seed) {
+        val rnd = Random(seed)
+        List(count) {
+            Star(
+                rnd.nextFloat(),
+                rnd.nextFloat(),
+                0.8f + rnd.nextFloat() * 1.8f,
+                rnd.nextFloat() * 2 * PI.toFloat(),
+            )
+        }
+    }
+    Canvas(modifier = modifier.fillMaxSize()) {
+        for (s in stars) {
+            val tw = 0.25f + 0.75f * (0.5f + 0.5f * sin(p * 4 * PI.toFloat() + s.phase))
+            drawCircle(
+                Color.White.copy(alpha = tw * 0.9f),
+                radius = s.size.dp.toPx(),
+                center = Offset(s.x * size.width, s.y * size.height),
+            )
+        }
+    }
+}
+
 /**
  * Host: one 2.4s loop drives every variant, so each preview replays by
  * itself. The phone shows it once for ~2s, then goes Home.
@@ -194,36 +224,54 @@ fun SplashScreen(look: SplashLook) {
             SplashLook.SIGNAL_RINGS -> SignalRingsSplash(p)
             SplashLook.TITLE_CARD -> TitleCardSplash(p)
             SplashLook.MINIMAL -> MinimalSplash(p)
+            SplashLook.AURORA -> AuroraSplash(p)
             SplashLook.CURRENT -> CurrentSplash(p)
         }
     }
 }
 
-/** 1 — a crescent fills into a full moon; the moon IS the loader. */
+/**
+ * 1 — the moon, done properly: a shaded sphere over a twinkling
+ * starfield, rising as it fills from crescent to full.
+ */
 @Composable
 private fun MoonPhasesSplash(p: Float) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // Soft blue glow behind the moon, gently pulsing.
+        Starfield(p, seed = 7)
+        // Halo behind the moon, breathing gently.
         val density = LocalDensity.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        0.0f to MsColors.GlowLight.copy(alpha = 0.10f + 0.04f * sin(p * 2 * PI.toFloat())),
+                        0.0f to MsColors.GlowLight.copy(alpha = 0.12f + 0.04f * sin(p * 2 * PI.toFloat())),
                         1.0f to Color.Transparent,
-                        radius = with(density) { 320.dp.toPx() },
+                        radius = with(density) { 340.dp.toPx() },
                     ),
                 ),
         )
+        // The moon rises over the first half of the loop.
+        val rise = (1f - ramp(p, 0f, 0.5f)) * 36f
         Column(
+            modifier = Modifier.offset(y = rise.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Canvas(modifier = Modifier.size(180.dp)) {
+            Canvas(modifier = Modifier.size(200.dp)) {
                 val r = size.minDimension / 2f
                 val c = Offset(size.width / 2f, size.height / 2f)
-                // Lit face.
-                drawCircle(Color(0xFFE9F1FF), radius = r, center = c)
+                // Lit face: a shaded sphere, not a flat disc.
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0.0f to Color(0xFFF6FAFF),
+                        0.7f to Color(0xFFC9D6EA),
+                        1.0f to Color(0xFF93A5C2),
+                        center = c + Offset(-r * 0.3f, -r * 0.3f),
+                        radius = r * 1.4f,
+                    ),
+                    radius = r,
+                    center = c,
+                )
                 // The shadow sliding across: p=0 covers the moon (new
                 // moon), p=1 is clear of it (full moon).
                 drawCircle(Color.Black, radius = r, center = c + Offset(p * 2f * r, 0f))
@@ -263,39 +311,65 @@ private val wallPosters = listOf(
     Res.drawable.poster_wall_8,
 )
 
-/** 2 — the library as a blurred poster wall behind the logo. */
+/**
+ * 2 — the library as a filmstrip: posters drift past behind the logo
+ * under a heavy vignette, instead of a static grid.
+ */
 @Composable
 private fun PosterWallSplash(p: Float) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        // Mosaic, scaled past the edges so no gaps show, then blurred.
+        // Scrolling strip (duplicated, so the wrap is seamless: one
+        // poster step per loop) clipped to the frame.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .scale(1.15f)
-                .blur(28.dp),
+                .clipToBounds(),
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                repeat(5) { row ->
-                    Row(modifier = Modifier.weight(1f)) {
-                        repeat(4) { col ->
-                            Image(
-                                painter = painterResource(wallPosters[(row * 2 + col) % wallPosters.size]),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
+            Row(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .offset(x = (-p * 152).dp),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
+                repeat(2) {
+                    for (res in wallPosters) {
+                        Image(
+                            painter = painterResource(res),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .width(140.dp)
+                                .fillMaxHeight(),
+                        )
                     }
                 }
             }
         }
-        // Dark overlay so the logo stays readable over the wall.
+        // Vignette: dark top and bottom, clearer in the middle.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.55f)),
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.82f),
+                        0.30f to Color.Black.copy(alpha = 0.25f),
+                        0.70f to Color.Black.copy(alpha = 0.25f),
+                        1.0f to Color.Black.copy(alpha = 0.82f),
+                    ),
+                ),
+        )
+        // Soft glow behind the logo so it lifts off the strip.
+        val density = LocalDensity.current
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        0.0f to MsColors.GlowLight.copy(alpha = 0.14f),
+                        1.0f to Color.Transparent,
+                        radius = with(density) { 300.dp.toPx() },
+                    ),
+                ),
         )
         BrandColumn()
         Box(modifier = Modifier.align(Alignment.BottomCenter)) {
@@ -321,7 +395,10 @@ private fun PosterWallSplash(p: Float) {
     }
 }
 
-/** 3 — blue rings ripple out from the logo like a broadcast signal. */
+/**
+ * 3 — a radar sweep circles the logo while rings ripple out: the
+ * signal finding its way home.
+ */
 @Composable
 private fun SignalRingsSplash(p: Float) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -331,25 +408,56 @@ private fun SignalRingsSplash(p: Float) {
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
-                        0.0f to MsColors.GlowLight.copy(alpha = 0.12f),
+                        0.0f to MsColors.GlowLight.copy(alpha = 0.10f),
                         1.0f to Color.Transparent,
                         radius = with(density) { 300.dp.toPx() },
                     ),
                 ),
         )
-        // Three rings, staggered, expanding out from the logo.
-        repeat(3) { i ->
-            val rp = (p + i / 3f) % 1f
-            Box(
-                Modifier
-                    .size((60 + rp * 300).dp)
-                    .alpha((1f - rp) * 0.55f)
-                    .border(
-                        1.5.dp,
-                        MsColors.Accent.copy(alpha = 0.35f + 0.45f * (1f - rp)),
-                        CircleShape,
-                    ),
+        // Sweep + rings, drawn on one canvas behind the logo.
+        Canvas(modifier = Modifier.size(320.dp)) {
+            val c = Offset(size.width / 2f, size.height / 2f)
+            // Two expanding rings.
+            repeat(2) { i ->
+                val rp = (p + i * 0.5f) % 1f
+                drawCircle(
+                    color = MsColors.Accent.copy(alpha = (1f - rp) * 0.5f),
+                    radius = (40 + rp * 130).dp.toPx(),
+                    center = c,
+                    style = Stroke(width = 1.5.dp.toPx()),
+                )
+            }
+            // Rotating sweep: a bright head with a fading trail.
+            val sweepR = 120.dp.toPx()
+            val sweepSize = Size(sweepR * 2f, sweepR * 2f)
+            val sweepTopLeft = Offset(c.x - sweepR, c.y - sweepR)
+            val headAngle = p * 360f - 90f
+            drawArc(
+                color = MsColors.Accent.copy(alpha = 0.18f),
+                startAngle = headAngle - 70f,
+                sweepAngle = 70f,
+                useCenter = false,
+                topLeft = sweepTopLeft,
+                size = sweepSize,
+                style = Stroke(width = 2.dp.toPx()),
             )
+            drawArc(
+                color = MsColors.Accent.copy(alpha = 0.55f),
+                startAngle = headAngle,
+                sweepAngle = 55f,
+                useCenter = false,
+                topLeft = sweepTopLeft,
+                size = sweepSize,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+            // Pulsing core under the logo.
+            val corePulse = 1f + 0.15f * sin(p * 2 * PI.toFloat())
+            drawCircle(
+                MsColors.Accent.copy(alpha = 0.20f),
+                radius = 14.dp.toPx() * corePulse,
+                center = c,
+            )
+            drawCircle(MsColors.Accent, radius = 5.dp.toPx(), center = c)
         }
         BrandColumn(
             modifier = Modifier.scale(1f + 0.02f * sin(p * 2 * PI.toFloat())),
@@ -360,20 +468,45 @@ private fun SignalRingsSplash(p: Float) {
     }
 }
 
-/** 4 — black bars slide in, the logo fades up like a film title. */
+/**
+ * 4 — black bars slide in over a drifting nebula, and the title
+ * letters fade up one by one, then the bars slide away.
+ */
 @Composable
 private fun TitleCardSplash(p: Float) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         val density = LocalDensity.current
-        // Dim field, so the black bars read against it.
+        Starfield(p, count = 36, seed = 21)
+        // Two nebula clouds drifting against each other.
+        val driftX = sin(p * 2 * PI.toFloat()) * 30f
+        val driftY = cos(p * 2 * PI.toFloat()) * 18f
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .offset(x = driftX.dp, y = driftY.dp)
                 .background(
                     Brush.radialGradient(
-                        0.0f to MsColors.GlowLight.copy(alpha = 0.10f),
+                        0.0f to Color(0xFF3B82F6).copy(alpha = 0.16f),
                         1.0f to Color.Transparent,
-                        radius = with(density) { maxWidth.toPx() * 0.9f },
+                        center = with(density) {
+                            Offset(maxWidth.toPx() * 0.30f, maxHeight.toPx() * 0.25f)
+                        },
+                        radius = with(density) { maxWidth.toPx() * 0.85f },
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .offset(x = (-driftX).dp, y = (-driftY).dp)
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(0xFF8B5CF6).copy(alpha = 0.14f),
+                        1.0f to Color.Transparent,
+                        center = with(density) {
+                            Offset(maxWidth.toPx() * 0.72f, maxHeight.toPx() * 0.70f)
+                        },
+                        radius = with(density) { maxWidth.toPx() * 0.85f },
                     ),
                 ),
         )
@@ -394,59 +527,197 @@ private fun TitleCardSplash(p: Float) {
                 .height(barH)
                 .background(Color.Black),
         )
-        // Title fades up between the bars, then out with them.
-        val titleAlpha = ramp(p, 0.12f, 0.30f) * (1f - ramp(p, 0.85f, 1f))
-        BrandColumn(modifier = Modifier.alpha(titleAlpha))
-    }
-}
-
-/** 5 — just the logo, bigger, with a hairline progress line. */
-@Composable
-private fun MinimalSplash(p: Float) {
-    // Whole thing fades in fast, holds, then dissolves at the end.
-    val contentAlpha = ramp(p, 0f, 0.12f) * (1f - ramp(p, 0.92f, 1f))
-    val contentScale = 0.94f + 0.06f * ramp(p, 0f, 0.25f)
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .alpha(contentAlpha)
-            .scale(contentScale),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Spacer(Modifier.weight(1f))
-        Image(
-            painter = painterResource(Res.drawable.logo_moon_blue),
-            contentDescription = "MoonStream",
-            modifier = Modifier.size(168.dp),
-        )
-        Spacer(Modifier.height(24.dp))
-        Text(
-            "MoonStream",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
-        )
-        Spacer(Modifier.height(28.dp))
-        // Hairline progress line.
-        Box(
-            modifier = Modifier
-                .width(180.dp)
-                .height(2.dp)
-                .background(Color.White.copy(alpha = 0.12f)),
+        // The title, one letter at a time, fading up out of the dark.
+        val titleOut = 1f - ramp(p, 0.85f, 1f)
+        Row(
+            modifier = Modifier.alpha(titleOut),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(p)
-                    .background(MsColors.Accent),
-            )
+            "MoonStream".forEachIndexed { i, letter ->
+                val a = ramp(p, 0.15f + i * 0.02f, 0.30f + i * 0.02f)
+                Text(
+                    letter.toString(),
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier
+                        .alpha(a)
+                        .offset(y = ((1f - a) * 14).dp),
+                )
+            }
         }
-        Spacer(Modifier.weight(1f))
     }
 }
 
 /**
- * 6 — the splash as it is today, ported from the app's SplashScreen.kt
+ * 5 — premium minimal: the logo blooms in with a soft glow, and the
+ * hairline progress line carries a travelling light.
+ */
+@Composable
+private fun MinimalSplash(p: Float) {
+    // Whole thing fades in fast, holds, then dissolves at the end.
+    val contentAlpha = ramp(p, 0f, 0.12f) * (1f - ramp(p, 0.92f, 1f))
+    val logoScale = 0.92f + 0.08f * ramp(p, 0f, 0.3f)
+    val logoAlpha = ramp(p, 0f, 0.2f)
+    val wordAlpha = ramp(p, 0.25f, 0.45f)
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .alpha(contentAlpha),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Glow blooms mid-loop, then settles.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        0.0f to MsColors.GlowLight.copy(alpha = 0.05f + 0.10f * sin(p * PI.toFloat())),
+                        1.0f to Color.Transparent,
+                        radius = with(density) { 300.dp.toPx() },
+                    ),
+                ),
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Image(
+                painter = painterResource(Res.drawable.logo_moon_blue),
+                contentDescription = "MoonStream",
+                modifier = Modifier
+                    .size(168.dp)
+                    .scale(logoScale)
+                    .alpha(logoAlpha),
+            )
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "MoonStream",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+                modifier = Modifier.alpha(wordAlpha),
+            )
+            Spacer(Modifier.height(28.dp))
+            // Hairline line with a travelling light at its head.
+            Box(modifier = Modifier.width(180.dp)) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.12f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(p)
+                        .height(2.dp)
+                        .background(MsColors.Accent),
+                )
+                Box(
+                    modifier = Modifier.offset(x = (p * 180f - 7f).dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(MsColors.Accent.copy(alpha = 0.25f)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(MsColors.Accent),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 6 — NEW: northern lights in Moon Blue and violet, flowing behind
+ * the logo. The current splash's ambient idea, but alive.
+ */
+@Composable
+private fun AuroraSplash(p: Float) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val glowR = with(density) { 260.dp.toPx() }
+        // Three light masses drifting against each other, heavily
+        // blurred so they read as sky, not shapes.
+        Box(
+            modifier = Modifier
+                .size(480.dp)
+                .align(Alignment.TopStart)
+                .offset(
+                    x = (sin(p * 2 * PI.toFloat()) * 50).dp,
+                    y = (cos(p * 2 * PI.toFloat()) * 30).dp,
+                )
+                .blur(70.dp)
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(0xFF3B82F6).copy(alpha = 0.38f),
+                        1.0f to Color.Transparent,
+                        radius = glowR,
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .size(480.dp)
+                .align(Alignment.BottomEnd)
+                .offset(
+                    x = (cos(p * 2 * PI.toFloat()) * 50).dp,
+                    y = (sin(p * 2 * PI.toFloat()) * 30).dp,
+                )
+                .blur(70.dp)
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(0xFF8B5CF6).copy(alpha = 0.34f),
+                        1.0f to Color.Transparent,
+                        radius = glowR,
+                    ),
+                ),
+        )
+        Box(
+            modifier = Modifier
+                .size(420.dp)
+                .align(Alignment.Center)
+                .offset(x = (sin(p * PI.toFloat()) * 30).dp)
+                .scale(1f + 0.08f * sin(p * PI.toFloat()))
+                .blur(70.dp)
+                .background(
+                    Brush.radialGradient(
+                        0.0f to Color(0xFF22D3EE).copy(alpha = 0.26f),
+                        1.0f to Color.Transparent,
+                        radius = glowR,
+                    ),
+                ),
+        )
+        BrandColumn()
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .width(200.dp)
+                        .height(2.dp)
+                        .background(Color.White.copy(alpha = 0.12f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(p)
+                            .background(MsColors.Accent),
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                BottomStatus()
+            }
+        }
+    }
+}
+
+/**
+ * 7 — the splash as it is today, ported from the app's SplashScreen.kt
  * (two drifting glows, sheen sweep, breathing logo, sonar loader,
  * zoom-and-fade outro), driven by the loop progress instead of its own
  * timers. The glows read MsColors, so they are blue under Moon Blue.
