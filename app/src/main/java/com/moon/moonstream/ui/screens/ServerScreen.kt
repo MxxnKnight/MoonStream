@@ -213,8 +213,8 @@ fun ServerScreen(
         ServerCard(on = on, uptimeSecs = uptimeSecs, onToggle = onToggle)
 
         // Library + Recently Added: always visible, like NoxMedia —
-        // they don't need the server running.
-        MsSectionEyebrow("LIBRARY")
+        // they don't need the server running. No "LIBRARY" eyebrow above
+        // the card (moon's 2026-11-28): the card itself says "Library ›".
         LibraryDashboardCard(onOpenLibrary = onOpenLibrary)
 
         // Watch Stats (moon's pick 2026-11-10): a simple card under the
@@ -812,15 +812,12 @@ private data class LibraryStats(
 
 /**
  * Library dashboard card: purple gradient with a gradient outline, fed by
- * REAL Room stats (no more fake numbers). The count-up runs once on load —
+ * REAL Room stats (no more fake numbers). The count-up replays on every
+ * return to the home screen, like the Stats card (moon's 2026-11-28) —
  * no looping animation, so it costs nothing after the first second.
+ * (Reverses moon's 2026-11-06 "must NOT replay from 0" — he now wants
+ * the replay, same as the watch-time stats.)
  */
-// Count-ups toward the real values. The card counts up from 0 ONCE per
-// app launch (moon's 2026-11-10: the files-count animation is gone —
-// 5c1dbf7 made the first load snap too). Returning to the home screen must
-// NOT replay from 0 (moon's 2026-11-06), so this flag lives OUTSIDE the
-// composition: it survives navigation, and resets on app restart.
-private var libraryCardCountedUp = false
 
 @Composable
 private fun LibraryDashboardCard(onOpenLibrary: () -> Unit) {
@@ -847,32 +844,19 @@ private fun LibraryDashboardCard(onOpenLibrary: () -> Unit) {
         latest = loaded.second
     }
 
-    // Count-ups toward the real values. First load this app launch counts
-    // up from 0 (the animation moon missed); a fresh composition (back from
-    // another screen) snaps to the real values at once instead of counting
-    // up from 0 again (moon's 2026-11-06: the numbers replayed on every
-    // return, e.g. "0 files"). Real changes while the screen is visible
-    // still count up.
+    // Count-ups toward the real values. The numbers animate from 0 on
+    // every return to the home screen, like the Stats card (moon's
+    // 2026-11-28): a fresh composition starts the Animatables at 0, so
+    // animateTo replays the count-up; a real change while the screen is
+    // visible glides from the current value instead (no snap to 0).
+    // The values themselves are the already-loaded counts — the animation
+    // never re-counts, it only plays the numbers that are set.
     val titles = remember { Animatable(0f) }
     val files = remember { Animatable(0f) }
-    var statsSettled by remember { mutableStateOf(false) }
     LaunchedEffect(stats) {
         if (stats.titles > 0 || stats.files > 0) {
-            if (!libraryCardCountedUp) {
-                // First load this app launch: count up from 0.
-                libraryCardCountedUp = true
-                statsSettled = true
-                titles.animateTo(stats.titles.toFloat(), tween(1100))
-                files.animateTo(stats.files.toFloat(), tween(1100))
-            } else if (!statsSettled) {
-                // Returning to the home screen: snap, don't replay from 0.
-                titles.snapTo(stats.titles.toFloat())
-                files.snapTo(stats.files.toFloat())
-                statsSettled = true
-            } else {
-                titles.animateTo(stats.titles.toFloat(), tween(1100))
-                files.animateTo(stats.files.toFloat(), tween(1100))
-            }
+            titles.animateTo(stats.titles.toFloat(), tween(1100))
+            files.animateTo(stats.files.toFloat(), tween(1100))
         }
     }
 
