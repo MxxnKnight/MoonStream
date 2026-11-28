@@ -61,7 +61,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -575,19 +574,6 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                     modifier = Modifier.weight(1f),
                     maxLines = 1,
                 )
-                // iOS blue text button (moon's request 2026-11-04).
-                TextButton(onClick = {
-                    selectedIds.clear()
-                    if (selectedIds.size != filtered.size) {
-                        selectedIds.addAll(filtered.map { it.id })
-                    }
-                }) {
-                    Text(
-                        text = if (selectedIds.size == filtered.size && filtered.isNotEmpty()) "Deselect" else "Select All",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MsColors.Accent,
-                    )
-                }
                 // Two-phase merge (moon's design 2026-11-04):
                 // Phase 1: "Merge to" (1+ selected) → locks sources, pick target next.
                 // Phase 2: "Merge" (target picked) → completes.
