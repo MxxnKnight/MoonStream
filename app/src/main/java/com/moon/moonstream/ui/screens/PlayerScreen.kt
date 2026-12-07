@@ -2183,10 +2183,18 @@ fun PlayerScreen(
                     }
                 }
                 Spacer(Modifier.height(4.dp))
-                // Seekbar row: timer — bar — timer (monospace, mpvex-style).
+                // Seekbar section: elapsed time — bar — total/remaining time,
+                // all inside one long translucent pill matching the title and
+                // player buttons (moon's pick 2026-12-07).
                 if (duration > 0L) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Color.White.copy(alpha = 0.12f),
+                                RoundedCornerShape(50),
+                            )
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -2282,7 +2290,8 @@ fun PlayerScreen(
         }
 
         // Gesture HUD (2026-11-14 redesign): slim pill under the top bar,
-        // not the big vertical edge bar.
+        // not the big vertical edge bar. Its background matches the title
+        // and player buttons (moon's pick 2026-12-07).
         gestureHud?.let { hud ->
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -2291,7 +2300,10 @@ fun PlayerScreen(
                 Row(
                     modifier = Modifier
                         .padding(top = if (controlsVisible) 76.dp else 16.dp)
-                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(50))
+                        .background(
+                            Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(50),
+                        )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
