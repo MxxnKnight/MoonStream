@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -61,6 +62,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -793,6 +795,31 @@ fun PlayerScreen(
 
     // Sheet + track state.
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
+    // Subtitle split layout (moon's pick 2026-12-07): opening Subtitles
+    // shrinks the player to the left while the panel takes the right side.
+    // One progress value drives the player size, panel slide and control
+    // fades together, and the panel stays mounted while closing so neither
+    // direction jumps.
+    val subsPanelWidth = 360.dp
+    var subsPanelMounted by remember { mutableStateOf(false) }
+    val subsPanelProgress = remember { Animatable(0f) }
+    LaunchedEffect(sheet == PlayerSheet.SUBS) {
+        if (sheet == PlayerSheet.SUBS) {
+            subsPanelMounted = true
+            subsPanelProgress.animateTo(
+                1f,
+                tween(durationMillis = 340, easing = FastOutSlowInEasing),
+            )
+            resyncVideoSurface()
+        } else if (subsPanelMounted) {
+            subsPanelProgress.animateTo(
+                0f,
+                tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            )
+            subsPanelMounted = false
+            resyncVideoSurface()
+        }
+    }
     var trackOptions by remember { mutableStateOf(listOf<TrackOpt>()) }
     var selectedOpt by remember { mutableStateOf<TrackOpt?>(null) }
     var subsOff by remember { mutableStateOf(false) }
@@ -1459,6 +1486,10 @@ fun PlayerScreen(
     var controlsLocked by remember { mutableStateOf(false) }
     var showUnlockPill by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
+    // Display aspect of the current video. The subtitle split layout uses
+    // it to shrink the player stage to the frame shape, keeping captions
+    // on the picture instead of in the black area below it.
+    var videoAspectRatio by remember { mutableFloatStateOf(16f / 9f) }
     // Set when playback reaches the end (auto-play next reads this).
     var isEnded by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
@@ -1492,6 +1523,15 @@ fun PlayerScreen(
             // strip was a wrong size or a stale surface — and re-sync the
             // surface on each report so a late size still lands promptly.
             override fun onVideoSizeChanged(videoSize: VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    val rotated = videoSize.unappliedRotationDegrees == 90 ||
+                        videoSize.unappliedRotationDegrees == 270
+                    val displayWidth = if (rotated) videoSize.height else videoSize.width
+                    val displayHeight = if (rotated) videoSize.width else videoSize.height
+                    videoAspectRatio = (
+                        displayWidth * videoSize.pixelWidthHeightRatio / displayHeight
+                        ).coerceIn(0.25f, 4f)
+                }
                 AppLog.i(
                     "PLAYER",
                     "Video size: ${videoSize.width}x${videoSize.height} " +
@@ -1804,7 +1844,7 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(controlsLocked, showTrimPanel) {
+            .pointerInput(controlsLocked, showTrimPanel, subsPanelMounted) {
                 // Custom tap detection (moon's 2026-11-16): the stock
                 // detectTapGestures only counts two taps as a double-tap
                 // within ~300ms — moon's relaxed double-taps are slower
@@ -1817,6 +1857,10 @@ fun PlayerScreen(
                 // using its side for direction.
                 awaitEachGesture {
                     awaitFirstDown()
+                    // While the subtitle split layout is open or animating,
+                    // only its play/pause and expand buttons act on the
+                    // player side; taps elsewhere do nothing.
+                    if (subsPanelMounted) return@awaitEachGesture
                     val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                     if (controlsLocked) {
                         // Locked: tap reveals the slide-to-unlock pill at
@@ -1864,7 +1908,7 @@ fun PlayerScreen(
                     seekFeedback = forward to secs
                 }
             }
-            .pointerInput(sheet, controlsLocked, showTrimPanel) {
+            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted) {
                 // Vertical swipes: left half = brightness, right half = volume
                 // (video-player style). Skipped while a sheet is open, locked,
                 // or trimming (moon's bug 2026-11-10).
@@ -1872,7 +1916,7 @@ fun PlayerScreen(
                     onDragEnd = { /* HUD hides on its own timer */ },
                     onDragCancel = { },
                 ) { change, dragAmount ->
-                    if (sheet == null && !controlsLocked && !showTrimPanel) {
+                    if (sheet == null && !subsPanelMounted && !controlsLocked && !showTrimPanel) {
                         change.consume()
                         // Up = increase; a full-height swipe ≈ the full range.
                         val delta = -dragAmount / 800f
@@ -1899,7 +1943,7 @@ fun PlayerScreen(
                     }
                 }
             }
-            .pointerInput(sheet, controlsLocked, showTrimPanel) {
+            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted) {
                 // Horizontal swipes: seek (moon's pick 2026-11-10). A full
                 // screen-width swipe moves 90s — small drags nudge a few
                 // seconds, big drags jump. The target time shows live in
@@ -1918,13 +1962,15 @@ fun PlayerScreen(
                     onDragEnd = {
                         val target = swipeSeekPreview?.first
                         swipeSeekPreview = null
-                        if (target != null && sheet == null && !controlsLocked && !showTrimPanel) {
+                        if (target != null && sheet == null && !subsPanelMounted &&
+                            !controlsLocked && !showTrimPanel
+                        ) {
                             player.seekTo(target)
                         }
                     },
                     onDragCancel = { swipeSeekPreview = null },
                 ) { change, dragAmount ->
-                    if (sheet == null && !controlsLocked && !showTrimPanel) {
+                    if (sheet == null && !subsPanelMounted && !controlsLocked && !showTrimPanel) {
                         change.consume()
                         accPx += dragAmount
                         val widthPx = size.width.toFloat().coerceAtLeast(1f)
@@ -1935,6 +1981,42 @@ fun PlayerScreen(
                 }
             }
     ) {
+        // Player stage: video + controls. For the subtitle split layout it
+        // smoothly shrinks to the left and to the video frame height while
+        // the panel takes the right side. Progress is read in the layout
+        // phase, so the animation does not recompose the whole player.
+        Box(
+            modifier = Modifier.layout { measurable, constraints ->
+                val progress = subsPanelProgress.value.coerceIn(0f, 1f)
+                val panelPx = subsPanelWidth.toPx().roundToInt()
+                val reservedPx = (panelPx * progress).roundToInt()
+                    .coerceIn(0, constraints.maxWidth)
+                val stageWidth = (constraints.maxWidth - reservedPx).coerceAtLeast(0)
+                val finalStageWidth = (constraints.maxWidth - panelPx).coerceAtLeast(0)
+                val targetHeight = minOf(
+                    constraints.maxHeight,
+                    (finalStageWidth / videoAspectRatio).roundToInt(),
+                )
+                val stageHeight = (
+                    constraints.maxHeight +
+                        (targetHeight - constraints.maxHeight) * progress
+                    ).roundToInt().coerceIn(0, constraints.maxHeight)
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = 0,
+                        maxWidth = stageWidth,
+                        minHeight = 0,
+                        maxHeight = stageHeight,
+                    )
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    placeable.placeRelative(
+                        0,
+                        (constraints.maxHeight - stageHeight) / 2,
+                    )
+                }
+            }.fillMaxSize()
+        ) {
         // Video surface — only once the window is landscape (see
         // surfaceReady above); a surface born in portrait shows the
         // video as a narrow center strip until playback starts.
@@ -1961,6 +2043,9 @@ fun PlayerScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
                     .background(
                         Brush.verticalGradient(
                             listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
@@ -2054,7 +2139,11 @@ fun PlayerScreen(
         // Hidden when buffering so it doesn't clash with the loader (moon's fix 2026-11-04).
         if (controlsVisible && !controlsLocked && !isBuffering) {
             Row(
-                modifier = Modifier.align(Alignment.Center),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(64.dp),
             ) {
@@ -2109,6 +2198,9 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
                     .background(
                         Brush.verticalGradient(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
@@ -2419,6 +2511,9 @@ fun PlayerScreen(
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
                     .width(320.dp)
                     .padding(end = 16.dp, bottom = if (controlsVisible) 168.dp else 88.dp),
                 shape = RoundedCornerShape(16.dp),
@@ -2521,6 +2616,9 @@ fun PlayerScreen(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
                     .padding(end = 16.dp, bottom = if (controlsVisible) 104.dp else 28.dp),
             )
         }
@@ -2544,17 +2642,75 @@ fun PlayerScreen(
                 },
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .graphicsLayer {
+                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
                     .padding(start = 16.dp, bottom = if (controlsVisible) 104.dp else 28.dp),
             )
         }
 
-        // Bottom sheets: subs / audio / playlist / episodes.
-        // Pull down on the sheet (from the top, list at top) to close it.
-        if (sheet != null) {
-            val mode = sheet!!
-            // Drawers (moon's pick 2026-11-02): EPISODES, PLAYLIST, SUBS open
-            // as a right-side drawer; AUDIO stays a bottom sheet. SUBS uses
-            // low opacity so subtitles stay visible while adjusting.
+        // Shrunk-player controls (moon's pick 2026-12-07): while the
+        // subtitle panel is open, the normal controls fade out and only
+        // play/pause plus expand-back stay on the player side.
+        if (sheet == PlayerSheet.SUBS) {
+            // Transparent blocker over the faded normal controls so their
+            // invisible buttons cannot be tapped through the preview.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() },
+                    ) { /* consume taps on the shrunk player */ }
+            )
+        }
+        if (subsPanelMounted) {
+            Surface(
+                onClick = { if (isPlaying) player.pause() else player.play() },
+                shape = CircleShape,
+                color = Color.White.copy(alpha = 0.14f),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        alpha = subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
+                    .size(64.dp)
+                    .playerPressScale(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                        if (isPlaying) "Pause" else "Play",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+            }
+            PlayerIconButton(
+                icon = Icons.Filled.OpenInFull,
+                contentDescription = "Expand player",
+                onClick = {
+                    sheet = null
+                    controlsVisible = true
+                },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .graphicsLayer {
+                        alpha = subsPanelProgress.value.coerceIn(0f, 1f)
+                    }
+                    .padding(top = 12.dp, end = 12.dp),
+            )
+        }
+        } // End player stage.
+
+        // Sheets: subs / audio / playlist / episodes. Subtitles stays
+        // mounted while its split layout animates closed; the others keep
+        // their drawer or bottom-sheet presentation.
+        if (sheet != null || subsPanelMounted) {
+            val mode = sheet ?: PlayerSheet.SUBS
+            // EPISODES and PLAYLIST open as right-side drawers; SUBS is a
+            // right-side panel beside the shrunk player; AUDIO stays a
+            // bottom sheet.
             val isDrawer = mode != PlayerSheet.AUDIO
             var sheetOffsetY by remember(mode) { mutableFloatStateOf(0f) }
             val sheetScroll = rememberScrollState()
@@ -2565,14 +2721,25 @@ fun PlayerScreen(
             var drawerSeason by remember(mode, groups) {
                 mutableStateOf(currentGroup?.season ?: drawerSeasons.firstOrNull())
             }
+            val sheetScrimInteraction = remember { MutableInteractionSource() }
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f))
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) { sheet = null },
+                modifier = if (mode == PlayerSheet.SUBS) {
+                    // No scrim over the shrunk player: the subtitle panel
+                    // owns only the right side, leaving play/pause and
+                    // expand-back tappable on the preview.
+                    Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(subsPanelWidth)
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .clickable(
+                            indication = null,
+                            interactionSource = sheetScrimInteraction,
+                        ) { sheet = null }
+                },
                 contentAlignment = if (isDrawer) Alignment.CenterEnd else Alignment.BottomCenter,
             ) {
                 // Slide-in animation for drawers.
@@ -2587,14 +2754,21 @@ fun PlayerScreen(
                             if (isDrawer) {
                                 Modifier
                                     .fillMaxHeight()
-                                    .width(360.dp)
-                                    .offset { IntOffset(((1f - drawerSlide) * 360.dp.toPx()).roundToInt(), 0) }
+                                    .width(subsPanelWidth)
+                                    .offset {
+                                        val slide = if (mode == PlayerSheet.SUBS) {
+                                            subsPanelProgress.value
+                                        } else {
+                                            drawerSlide
+                                        }
+                                        IntOffset(
+                                            ((1f - slide) * subsPanelWidth.toPx())
+                                                .roundToInt(),
+                                            0,
+                                        )
+                                    }
                                     .background(
-                                        // Low opacity for SUBS so the video/
-                                        // subtitles show through while editing.
-                                        if (mode == PlayerSheet.SUBS)
-                                            Color.Black.copy(alpha = 0.72f)
-                                        else Color(0xFF1C1C1E),
+                                        Color(0xFF1C1C1E),
                                         RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
                                     )
                             } else {
