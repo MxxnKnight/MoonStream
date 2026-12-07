@@ -1349,6 +1349,30 @@ fun PlayerScreen(
     // while watching, save just that range as a new clip. The cut runs
     // in the background (see VideoTrimmer) and lands in Downloads.
     var showTrimPanel by remember { mutableStateOf(false) }
+    // Trim split layout (moon's pick 2026-12-07): same shrink animation
+    // as Subtitles, with the trim panel beside the player instead of over
+    // it. The panel stays mounted while closing so it slides out smoothly.
+    val trimPanelWidth = 300.dp
+    val trimPanelReserveWidth = 316.dp
+    var trimPanelMounted by remember { mutableStateOf(false) }
+    val trimPanelProgress = remember { Animatable(0f) }
+    LaunchedEffect(showTrimPanel) {
+        if (showTrimPanel) {
+            trimPanelMounted = true
+            trimPanelProgress.animateTo(
+                1f,
+                tween(durationMillis = 340, easing = FastOutSlowInEasing),
+            )
+            resyncVideoSurface()
+        } else if (trimPanelMounted) {
+            trimPanelProgress.animateTo(
+                0f,
+                tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            )
+            trimPanelMounted = false
+            resyncVideoSurface()
+        }
+    }
     var trimStartMs by remember { mutableStateOf<Long?>(null) }
     var trimEndMs by remember { mutableStateOf<Long?>(null) }
     var trimSaving by remember { mutableStateOf(false) }
@@ -1359,6 +1383,46 @@ fun PlayerScreen(
     // Nudge step (moon's pick 2026-11-11): false = 1 second per tap,
     // true = 1 frame (~33ms) per tap. Toggled from the panel header.
     var trimStepFrame by remember { mutableStateOf(false) }
+    // Live trim preview seeking: dragging a trim handle or the seekbar
+    // moves the video frame with the finger, throttled so a network
+    // stream is not flooded with seek requests.
+    var trimRangeDragging by remember { mutableStateOf(false) }
+    var trimPreviewTargetMs by remember { mutableStateOf<Long?>(null) }
+    var lastTrimPreviewSeekAt by remember { mutableLongStateOf(0L) }
+
+    fun previewTrimSeek(targetMs: Long, force: Boolean = false) {
+        trimPreviewTargetMs = targetMs
+        val now = System.currentTimeMillis()
+        if (force || now - lastTrimPreviewSeekAt >= 120L) {
+            lastTrimPreviewSeekAt = now
+            player.seekTo(targetMs)
+        }
+    }
+
+    /** Preview play/pause: first tap starts the loop from the trim start,
+     * pause keeps the loop armed, resume continues inside the range. */
+    fun toggleTrimPreview() {
+        val start = trimStartMs
+        val end = trimEndMs
+        if (start == null || end == null || end <= start) {
+            MsToast.show("Set a start and an end first")
+            return
+        }
+        if (trimLoop && player.isPlaying) {
+            player.pause()
+            return
+        }
+        if (trimLoop) {
+            if (player.currentPosition !in start until end) {
+                player.seekTo(start)
+            }
+            player.play()
+            return
+        }
+        trimLoop = true
+        player.seekTo(start)
+        player.play()
+    }
 
     /** Nudge one trim mark by the current step (moon's pick 2026-11-11).
      * Clamped so start stays before end and both stay inside the video.
@@ -1405,12 +1469,21 @@ fun PlayerScreen(
         }
         trimStartMs = s
         trimEndMs = e
+        trimRangeDragging = true
+        // Live preview: follow whichever handle is being dragged.
+        val previewTarget = when {
+            s != oldS -> s
+            e != oldE -> e
+            else -> trimPreviewTargetMs ?: s
+        }
+        previewTrimSeek(previewTarget)
     }
 
-    /** After a slider drag ends, jump the video to the clip start so the
-     * frame there is visible right away. */
+    /** After a slider drag ends, land exactly on the dragged handle. */
     fun finishTrimRange() {
-        trimStartMs?.let { player.seekTo(it) }
+        trimRangeDragging = false
+        val target = trimPreviewTargetMs ?: trimStartMs ?: return
+        previewTrimSeek(target, force = true)
     }
 
     /** Save the marked trim range as a clip in Downloads (moon's pick 2026-11-10).
@@ -1602,6 +1675,8 @@ fun PlayerScreen(
         }
         player.addListener(listener)
         try {
+            var pollTick = 0
+            var lastWinFrac: Float? = null
             while (true) {
                 currentPosition = player.currentPosition.coerceAtLeast(0L)
                 bufferedPosition = player.bufferedPosition.coerceAtLeast(0L)
@@ -1617,9 +1692,17 @@ fun PlayerScreen(
                 // IO switch only carries plain numbers.
                 val posNow = currentPosition
                 val durNow = duration
-                val winFrac = if (td == null) null else withContext(Dispatchers.IO) {
-                    td.downloadedAheadFraction(posNow, durNow)
+                // While trimming the position polls every 100ms so the
+                // trim readbar moves smoothly; the disk check stays on
+                // its old 500ms cadence.
+                if (td == null) {
+                    lastWinFrac = null
+                } else if (!showTrimPanel || pollTick % 5 == 0) {
+                    lastWinFrac = withContext(Dispatchers.IO) {
+                        td.downloadedAheadFraction(posNow, durNow)
+                    }
                 }
+                val winFrac = lastWinFrac
                 val exoFrac = if (duration > 0L) {
                     (bufferedPosition.toFloat() / duration).coerceIn(0f, 1f)
                 } else 0f
@@ -1628,7 +1711,8 @@ fun PlayerScreen(
                 } else 0f
                 bufferFrac = (winFrac ?: exoFrac).coerceAtLeast(posFrac).coerceIn(0f, 1f)
                 if (duration <= 0L) duration = player.duration.coerceAtLeast(0L)
-                delay(500)
+                pollTick++
+                delay(if (showTrimPanel) 100 else 500)
             }
         } finally {
             player.removeListener(listener)
@@ -1645,20 +1729,25 @@ fun PlayerScreen(
         }
     }
 
-    // Trim loop preview (moon's pick 2026-11-10): while on, the marked
-    // range plays on repeat. Jumps back to the start when the playhead
-    // passes the end, checked every 100ms so the loop is tight. The
-    // effect restarts (and re-seeks) if the marks move while looping.
-    LaunchedEffect(trimLoop, trimStartMs, trimEndMs) {
+    // Trim loop preview (moon's pick 2026-11-10): while armed, the marked
+    // range plays on repeat. Starting, pausing and resuming are handled by
+    // toggleTrimPreview; this loop only jumps back to the start when a
+    // playing preview reaches the end. It reads the latest marks each
+    // tick, so moving a mark does not restart or force-play the preview,
+    // and it stays out of the way while a handle is being dragged.
+    LaunchedEffect(trimLoop) {
         if (!trimLoop) return@LaunchedEffect
-        val start = trimStartMs ?: return@LaunchedEffect
-        val end = trimEndMs ?: return@LaunchedEffect
-        if (end <= start) return@LaunchedEffect
-        player.seekTo(start)
-        player.playWhenReady = true
         while (true) {
             delay(100)
-            if (player.currentPosition >= end) {
+            val start = trimStartMs
+            val end = trimEndMs
+            if (start == null || end == null || end <= start) {
+                trimLoop = false
+                break
+            }
+            if (!trimRangeDragging && player.isPlaying &&
+                player.currentPosition >= end
+            ) {
                 player.seekTo(start)
             }
         }
@@ -1844,7 +1933,7 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(controlsLocked, showTrimPanel, subsPanelMounted) {
+            .pointerInput(controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
                 // Custom tap detection (moon's 2026-11-16): the stock
                 // detectTapGestures only counts two taps as a double-tap
                 // within ~300ms — moon's relaxed double-taps are slower
@@ -1857,10 +1946,10 @@ fun PlayerScreen(
                 // using its side for direction.
                 awaitEachGesture {
                     awaitFirstDown()
-                    // While the subtitle split layout is open or animating,
-                    // only its play/pause and expand buttons act on the
-                    // player side; taps elsewhere do nothing.
-                    if (subsPanelMounted) return@awaitEachGesture
+                    // While a split layout is open or animating, only its
+                    // own controls act on the player side; taps elsewhere
+                    // do nothing.
+                    if (subsPanelMounted || trimPanelMounted) return@awaitEachGesture
                     val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                     if (controlsLocked) {
                         // Locked: tap reveals the slide-to-unlock pill at
@@ -1908,7 +1997,7 @@ fun PlayerScreen(
                     seekFeedback = forward to secs
                 }
             }
-            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted) {
+            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
                 // Vertical swipes: left half = brightness, right half = volume
                 // (video-player style). Skipped while a sheet is open, locked,
                 // or trimming (moon's bug 2026-11-10).
@@ -1916,7 +2005,9 @@ fun PlayerScreen(
                     onDragEnd = { /* HUD hides on its own timer */ },
                     onDragCancel = { },
                 ) { change, dragAmount ->
-                    if (sheet == null && !subsPanelMounted && !controlsLocked && !showTrimPanel) {
+                    if (sheet == null && !subsPanelMounted && !trimPanelMounted &&
+                        !controlsLocked && !showTrimPanel
+                    ) {
                         change.consume()
                         // Up = increase; a full-height swipe ≈ the full range.
                         val delta = -dragAmount / 800f
@@ -1943,7 +2034,7 @@ fun PlayerScreen(
                     }
                 }
             }
-            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted) {
+            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
                 // Horizontal swipes: seek (moon's pick 2026-11-10). A full
                 // screen-width swipe moves 90s — small drags nudge a few
                 // seconds, big drags jump. The target time shows live in
@@ -1963,14 +2054,16 @@ fun PlayerScreen(
                         val target = swipeSeekPreview?.first
                         swipeSeekPreview = null
                         if (target != null && sheet == null && !subsPanelMounted &&
-                            !controlsLocked && !showTrimPanel
+                            !trimPanelMounted && !controlsLocked && !showTrimPanel
                         ) {
                             player.seekTo(target)
                         }
                     },
                     onDragCancel = { swipeSeekPreview = null },
                 ) { change, dragAmount ->
-                    if (sheet == null && !subsPanelMounted && !controlsLocked && !showTrimPanel) {
+                    if (sheet == null && !subsPanelMounted && !trimPanelMounted &&
+                        !controlsLocked && !showTrimPanel
+                    ) {
                         change.consume()
                         accPx += dragAmount
                         val widthPx = size.width.toFloat().coerceAtLeast(1f)
@@ -1981,18 +2074,26 @@ fun PlayerScreen(
                 }
             }
     ) {
-        // Player stage: video + controls. For the subtitle split layout it
-        // smoothly shrinks to the left and to the video frame height while
-        // the panel takes the right side. Progress is read in the layout
-        // phase, so the animation does not recompose the whole player.
+        // Player stage: video + controls. For the subtitle and trim split
+        // layouts it smoothly shrinks to the left and to the video frame
+        // height while the panel takes the right side. Progress is read in
+        // the layout phase, so the animation does not recompose the player.
         Box(
             modifier = Modifier.layout { measurable, constraints ->
-                val progress = subsPanelProgress.value.coerceIn(0f, 1f)
-                val panelPx = subsPanelWidth.toPx().roundToInt()
-                val reservedPx = (panelPx * progress).roundToInt()
-                    .coerceIn(0, constraints.maxWidth)
+                val subsProgress = subsPanelProgress.value.coerceIn(0f, 1f)
+                val trimProgressValue = trimPanelProgress.value.coerceIn(0f, 1f)
+                val progress = maxOf(subsProgress, trimProgressValue)
+                val subsPanelPx = subsPanelWidth.toPx().roundToInt()
+                val trimPanelPx = trimPanelReserveWidth.toPx().roundToInt()
+                val reservedPx = (
+                    subsPanelPx * subsProgress + trimPanelPx * trimProgressValue
+                    ).roundToInt().coerceIn(0, constraints.maxWidth)
                 val stageWidth = (constraints.maxWidth - reservedPx).coerceAtLeast(0)
-                val finalStageWidth = (constraints.maxWidth - panelPx).coerceAtLeast(0)
+                val finalReservedPx =
+                    (if (subsPanelMounted) subsPanelPx else 0) +
+                        (if (trimPanelMounted) trimPanelPx else 0)
+                val finalStageWidth =
+                    (constraints.maxWidth - finalReservedPx).coerceAtLeast(0)
                 val targetHeight = minOf(
                     constraints.maxHeight,
                     (finalStageWidth / videoAspectRatio).roundToInt(),
@@ -2044,7 +2145,10 @@ fun PlayerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                        alpha = 1f - maxOf(
+                            subsPanelProgress.value,
+                            trimPanelProgress.value,
+                        ).coerceIn(0f, 1f)
                     }
                     .background(
                         Brush.verticalGradient(
@@ -2058,6 +2162,7 @@ fun PlayerScreen(
                     icon = Icons.Filled.ArrowBack,
                     contentDescription = "Back",
                     onClick = onClose,
+                    enabled = !showTrimPanel,
                 )
                 Spacer(Modifier.width(12.dp))
                 // Title pill (2026-11-14 redesign): Inter SemiBold, borderless,
@@ -2067,6 +2172,7 @@ fun PlayerScreen(
                         if (showEpisodesBtn) sheet = PlayerSheet.EPISODES
                         else if (showPlaylistBtn) sheet = PlayerSheet.PLAYLIST
                     },
+                    enabled = !showTrimPanel,
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.12f),
                     modifier = Modifier.playerPressScale(),
@@ -2118,6 +2224,7 @@ fun PlayerScreen(
                             controlsVisible = true
                         },
                         active = showTrimPanel,
+                        enabled = !showTrimPanel && !subsPanelMounted,
                     )
                     PlayerIconButton(
                         icon = Icons.Filled.Lock,
@@ -2157,6 +2264,10 @@ fun PlayerScreen(
                     },
                     size = 52.dp,
                     iconSize = 32.dp,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                    },
+                    enabled = !showTrimPanel,
                 )
                 // Big play/pause: 76dp circle, no border (mpvex-style).
                 Surface(
@@ -2187,6 +2298,10 @@ fun PlayerScreen(
                     },
                     size = 52.dp,
                     iconSize = 32.dp,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                    },
+                    enabled = !showTrimPanel,
                 )
             }
         }
@@ -2209,12 +2324,15 @@ fun PlayerScreen(
                     .padding(horizontal = 16.dp)
                     .padding(top = 8.dp, bottom = 12.dp),
             ) {
-                // The trimmer now lives in a side drawer on the right
-                // (moon's pick 2026-11-11, image 3) — see TrimDrawer below.
-                // It no longer sits above the seekbar.
-                // Button row: left cluster (Subs, Audio) / right cluster (Aspect).
+                // Button row: left cluster (Subs, Audio) / right cluster
+                // (Aspect). It fades out in the trim split layout, while
+                // the seekbar below stays live for finding cut points.
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                        },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2222,13 +2340,13 @@ fun PlayerScreen(
                             icon = Icons.Filled.ClosedCaption,
                             contentDescription = "Subtitles",
                             onClick = { openTrackSheet(PlayerSheet.SUBS) },
-                            enabled = !showTrimPanel,
+                            enabled = !showTrimPanel && !trimPanelMounted,
                         )
                         PlayerIconButton(
                             icon = Icons.Filled.Audiotrack,
                             contentDescription = "Audio",
                             onClick = { openTrackSheet(PlayerSheet.AUDIO) },
-                            enabled = !showTrimPanel,
+                            enabled = !showTrimPanel && !trimPanelMounted,
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -2317,7 +2435,14 @@ fun PlayerScreen(
                                 durationMs = duration,
                                 bufferFrac = bufferFrac,
                                 onSeek = { player.seekTo(it) },
-                                onScrubChange = { scrubMs = it },
+                                onScrubChange = { target ->
+                                    scrubMs = target
+                                    // Live frame preview while trimming.
+                                    if (showTrimPanel) {
+                                        trimRangeDragging = target != null
+                                        if (target != null) previewTrimSeek(target)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                                 trimStartMs = trimStartMs,
                                 trimEndMs = trimEndMs,
@@ -2342,43 +2467,6 @@ fun PlayerScreen(
                     }
                 }
             }
-        }
-
-        // Trimmer side drawer (moon's pick 2026-11-11, image 3): a
-        // right-side panel that replaces the old bottom trim panel.
-        // Full height on the right; the video stays visible on the
-        // left. The X in its header (or the scissors button) closes it.
-        // While it is open the trim lockout (above) already disables the
-        // gestures and the other buttons, so touches here stay here.
-        if (showTrimPanel) {
-            TrimDrawer(
-                startMs = trimStartMs,
-                endMs = trimEndMs,
-                currentMs = currentPosition,
-                durationMs = duration,
-                saving = trimSaving,
-                progress = trimProgress,
-                looping = trimLoop,
-                stepIsFrame = trimStepFrame,
-                onToggleStep = { trimStepFrame = !trimStepFrame },
-                onNudgeStart = { dir -> nudgeTrimMark(true, dir) },
-                onNudgeEnd = { dir -> nudgeTrimMark(false, dir) },
-                onSetStart = { trimStartMs = currentPosition },
-                onSetEnd = { trimEndMs = currentPosition },
-                onJumpToStart = { trimStartMs?.let { player.seekTo(it) } },
-                onJumpToEnd = { trimEndMs?.let { player.seekTo(it) } },
-                onRangeChange = { range -> applyTrimRange(range) },
-                onRangeChangeFinished = { finishTrimRange() },
-                onClear = { trimStartMs = null; trimEndMs = null; trimLoop = false },
-                onClose = { showTrimPanel = false; trimLoop = false },
-                onToggleLoop = { trimLoop = !trimLoop },
-                onSave = { saveTrimClip() },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
-                    .fillMaxHeight()
-                    .width(300.dp),
-            )
         }
 
         // Gesture HUD (2026-11-14 redesign): slim pill under the top bar,
@@ -2507,12 +2595,17 @@ fun PlayerScreen(
         // Next-up card (TMPlayer pattern): last 30s of an episode.
         // Hidden while controls are locked. Redesign (2026-11-14): poster
         // thumb + accent "Play now" pill, stacked above the Skip pill.
-        if (showNextUp && nextUpFile != null && nextGroup != null && !controlsLocked) {
+        if (showNextUp && nextUpFile != null && nextGroup != null &&
+            !controlsLocked && !showTrimPanel
+        ) {
             Surface(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                        alpha = 1f - maxOf(
+                            subsPanelProgress.value,
+                            trimPanelProgress.value,
+                        ).coerceIn(0f, 1f)
                     }
                     .width(320.dp)
                     .padding(end = 16.dp, bottom = if (controlsVisible) 168.dp else 88.dp),
@@ -2604,7 +2697,7 @@ fun PlayerScreen(
         }
 
         // Skip pill (2026-11-14 redesign): soft translucent capsule.
-        if (showSkip) {
+        if (showSkip && !showTrimPanel) {
             // currentSegment is non-null here (showSkip requires it).
             val seg = currentSegment!!
             SkipPill(
@@ -2617,7 +2710,10 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                        alpha = 1f - maxOf(
+                            subsPanelProgress.value,
+                            trimPanelProgress.value,
+                        ).coerceIn(0f, 1f)
                     }
                     .padding(end = 16.dp, bottom = if (controlsVisible) 104.dp else 28.dp),
             )
@@ -2631,7 +2727,7 @@ fun PlayerScreen(
         // 2026-11-14 redesign.
         if (savedResumePos > 10_000L &&
             currentPosition < savedResumePos - 10_000L &&
-            !controlsLocked
+            !controlsLocked && !showTrimPanel
         ) {
             SkipPill(
                 label = "Resume ${formatTime(savedResumePos)}",
@@ -2643,7 +2739,10 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
+                        alpha = 1f - maxOf(
+                            subsPanelProgress.value,
+                            trimPanelProgress.value,
+                        ).coerceIn(0f, 1f)
                     }
                     .padding(start = 16.dp, bottom = if (controlsVisible) 104.dp else 28.dp),
             )
@@ -2702,6 +2801,57 @@ fun PlayerScreen(
             )
         }
         } // End player stage.
+
+        // Trim panel beside the shrunk player (moon's pick 2026-12-07).
+        // It stays mounted while closing so it slides out with the same
+        // progress that expands the stage.
+        if (trimPanelMounted) {
+            TrimDrawer(
+                startMs = trimStartMs,
+                endMs = trimEndMs,
+                currentMs = currentPosition,
+                durationMs = duration,
+                saving = trimSaving,
+                progress = trimProgress,
+                looping = trimLoop,
+                previewPlaying = isPlaying,
+                stepIsFrame = trimStepFrame,
+                onToggleStep = { trimStepFrame = !trimStepFrame },
+                onNudgeStart = { dir -> nudgeTrimMark(true, dir) },
+                onNudgeEnd = { dir -> nudgeTrimMark(false, dir) },
+                onSetStart = { trimStartMs = player.currentPosition },
+                onSetEnd = { trimEndMs = player.currentPosition },
+                onJumpToStart = { trimStartMs?.let { player.seekTo(it) } },
+                onJumpToEnd = { trimEndMs?.let { player.seekTo(it) } },
+                onRangeChange = { range -> applyTrimRange(range) },
+                onRangeChangeFinished = { finishTrimRange() },
+                onClear = {
+                    trimStartMs = null
+                    trimEndMs = null
+                    trimLoop = false
+                    player.pause()
+                },
+                onClose = { showTrimPanel = false; trimLoop = false },
+                onPreviewPlayPause = { toggleTrimPreview() },
+                onStopPreview = {
+                    trimLoop = false
+                    player.pause()
+                },
+                onSave = { saveTrimClip() },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset {
+                        IntOffset(
+                            ((1f - trimPanelProgress.value.coerceIn(0f, 1f)) *
+                                trimPanelReserveWidth.toPx()).roundToInt(),
+                            0,
+                        )
+                    }
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .fillMaxHeight()
+                    .width(trimPanelWidth),
+            )
+        }
 
         // Sheets: subs / audio / playlist / episodes. Subtitles stays
         // mounted while its split layout animates closed; the others keep
@@ -3788,15 +3938,10 @@ private fun MoonSeekBar(
 }
 
 /**
- * Trimmer side drawer (moon's pick 2026-11-11, image 3): a right-side
- * panel that replaces the old bottom TrimPanel. Same marks, same engine
- * (VideoTrimmer) — only the shape changed: Start/End steppers, a
- * dual-handle range slider, Set start/end, Preview, Reset, Save Clip.
- * Full height on the right; the video stays visible on the left.
- * Compact + scrollable so it fits a landscape phone's short height.
- * The -1s/+1s buttons from the image are NOT duplicated here — the
- * < > arrows on the Start/End boxes already nudge by the header step
- * (1s or 1 frame), which is the same job.
+ * Trimmer panel: Start/End steppers, a dual-handle range slider with a
+ * playhead readbar, Set start/end, Preview play/pause, Reset, Save Clip.
+ * It sits beside the shrunk player in the split layout. Compact +
+ * scrollable so it fits a landscape phone's short height.
  */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
@@ -3808,6 +3953,7 @@ private fun TrimDrawer(
     saving: Boolean,
     progress: Float,
     looping: Boolean,
+    previewPlaying: Boolean,
     stepIsFrame: Boolean,
     onToggleStep: () -> Unit,
     onNudgeStart: (Int) -> Unit,
@@ -3820,7 +3966,8 @@ private fun TrimDrawer(
     onRangeChangeFinished: () -> Unit,
     onClear: () -> Unit,
     onClose: () -> Unit,
-    onToggleLoop: () -> Unit,
+    onPreviewPlayPause: () -> Unit,
+    onStopPreview: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -3917,20 +4064,54 @@ private fun TrimDrawer(
         Spacer(Modifier.height(8.dp))
         // Dual-handle range slider: drag either handle to move that
         // mark (it sets the mark if it was unset). Disabled until the
-        // video length is known.
-        RangeSlider(
-            value = sliderValue,
-            onValueChange = onRangeChange,
-            onValueChangeFinished = onRangeChangeFinished,
-            valueRange = 0f..durF,
-            enabled = durationMs > 0L,
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = MsColors.Accent,
-                inactiveTrackColor = Color.White.copy(alpha = 0.12f),
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        // video length is known. The white readbar and covered segment
+        // sit inside the selected area so preview progress is visible
+        // against the accent track.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            RangeSlider(
+                value = sliderValue,
+                onValueChange = onRangeChange,
+                onValueChangeFinished = onRangeChangeFinished,
+                valueRange = 0f..durF,
+                enabled = durationMs > 0L,
+                colors = SliderDefaults.colors(
+                    thumbColor = Color.White,
+                    activeTrackColor = MsColors.Accent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.12f),
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (durationMs > 0L) {
+                val trackInset = 10.dp
+                val trackWidth = (maxWidth - trackInset * 2).coerceAtLeast(0.dp)
+                val startFrac = ((startMs ?: 0L).toFloat() / durF).coerceIn(0f, 1f)
+                val endFrac = ((endMs ?: durationMs).toFloat() / durF).coerceIn(0f, 1f)
+                val currentFrac = (currentMs.toFloat() / durF).coerceIn(0f, 1f)
+                val coveredFrac = (minOf(currentFrac, endFrac) - startFrac)
+                    .coerceAtLeast(0f)
+                if (coveredFrac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .offset(x = trackInset + trackWidth * startFrac)
+                            .width(trackWidth * coveredFrac)
+                            .height(4.dp)
+                            .background(
+                                Color.White.copy(alpha = 0.9f),
+                                RoundedCornerShape(50),
+                            )
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = trackInset + trackWidth * currentFrac - 1.dp)
+                        .width(2.dp)
+                        .height(20.dp)
+                        .background(Color.White, RoundedCornerShape(50))
+                )
+            }
+        }
         // Duration + where the video is now (tap a time above to jump).
         Text(
             if (valid) "Duration: ${formatTime(lengthMs)}  ·  Now: ${formatTime(currentMs)}"
@@ -3955,18 +4136,31 @@ private fun TrimDrawer(
                 color = MsColors.TextSecondary,
             )
         } else {
-            // Loop preview: plays the marked range on repeat.
+            // Loop preview play/pause: Preview starts at the trim start,
+            // Pause keeps the loop armed, Resume continues in the range,
+            // and Stop disarms the loop and pauses.
             if (looping) {
-                LimePillButton(
-                    text = "Stop preview",
-                    onClick = onToggleLoop,
-                    fontSize = 14,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                )
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    LimePillButton(
+                        text = if (previewPlaying) "Pause preview" else "Resume preview",
+                        onClick = onPreviewPlayPause,
+                        fontSize = 14,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MsOutlinePill(
+                        text = "Stop",
+                        onClick = onStopPreview,
+                        fontSize = 14,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             } else {
                 MsOutlinePill(
                     text = "Preview",
-                    onClick = onToggleLoop,
+                    onClick = onPreviewPlayPause,
                     fontSize = 14,
                     enabled = valid,
                     modifier = Modifier.fillMaxWidth(),
