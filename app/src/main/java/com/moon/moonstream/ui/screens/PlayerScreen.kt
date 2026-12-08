@@ -147,11 +147,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-/** Max gap between the two taps of a double-tap seek (moon's 2026-11-16:
+/** Max gap between the first two taps of a tap-seek (moon's 2026-11-16:
  * the stock ~300ms window was too tight for relaxed double-taps). */
-private const val DOUBLE_TAP_WINDOW_MS = 500L
-/** Max gap between double-taps for the 10s/20s/30s accumulation. */
-private const val DOUBLE_TAP_CHAIN_MS = 1500L
+private const val DOUBLE_TAP_WINDOW_MS = 650L
+/** Max gap between extra taps while continuous tap-seeking stays active. */
+private const val CONTINUOUS_TAP_WINDOW_MS = 800L
 
 /** Which bottom sheet is open in the player. */
 private enum class PlayerSheet { SUBS, AUDIO, PLAYLIST, EPISODES, SUBLINES }
@@ -1435,17 +1435,15 @@ fun PlayerScreen(
         }
     }
 
-    // Double-tap seek feedback (moon's pick 2026-11-02): shows 10> / <10
-    // with animation; consecutive double-taps accumulate (20>, 30>...).
-    // Arrows, not +10s/-10s (moon's 2026-11-14).
+    // Continuous tap-seek feedback (moon's pick 2026-12-09, mpvRx-style):
+    // two taps show 20, then each extra tap adds 10 (30, 40...). Arrows,
+    // not +10s/-10s (moon's 2026-11-14).
     var seekFeedback by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     var lastSeekTapTime by remember { mutableStateOf(0L) }
     var seekTapCount by remember { mutableStateOf(0) }
     // Double-tap timing (moon's 2026-11-16): the stock 300ms window was
     // too tight for his relaxed double-taps, so they counted as two
-    // single taps and woke the UI instead of seeking. 500ms for the
-    // second tap; 1500ms between double-taps to keep accumulating
-    // (slow pairs complete ~2x the tap gap apart).
+    // single taps and woke the UI instead of seeking.
     // Horizontal swipe-to-seek (moon's pick 2026-11-10): drag across the
     // video to move, target time shown live, seek lands on release.
     // Pair = target position ms, delta ms from where the drag started.
@@ -2045,12 +2043,12 @@ fun PlayerScreen(
                 // detectTapGestures only counts two taps as a double-tap
                 // within ~300ms — moon's relaxed double-taps are slower
                 // than that, so they counted as two single taps: the UI
-                // woke up and no seek happened. This waits up to 500ms
+                // woke up and no seek happened. This waits up to 650ms
                 // for the second tap instead. Tradeoff: a lone single tap
                 // toggles the controls after that wait instead of at once.
-                // No position check (the stock one also rejects taps that
-                // land apart) — any second tap within the window seeks,
-                // using its side for direction.
+                // Once seeking starts, extra taps on the same side keep
+                // adding 10s without needing new tap pairs, so a slower
+                // extra tap cannot fall through as a UI-toggle single tap.
                 awaitEachGesture {
                     awaitFirstDown()
                     // While a split layout is open or animating, only its
@@ -2088,20 +2086,55 @@ fun PlayerScreen(
                         if (wasPlaying) player.pause() else player.play()
                         return@awaitEachGesture
                     }
-                    // Double-tap left/right: ∓10s with animated feedback.
-                    // Consecutive double-taps accumulate (20>, 30>...).
+                    // Continuous tap-seek (moon's pick 2026-12-09,
+                    // mpvRx-style): the first two taps seek 20s, then
+                    // every extra tap within the window adds another
+                    // 10s — 3 taps = 30s, 4 taps = 40s, and so on.
                     val forward = if (dtCenterPause) tapX >= size.width * 2 / 3
                         else tapX > size.width / 2
-                    val now = System.currentTimeMillis()
-                    seekTapCount =
-                        if (now - lastSeekTapTime < DOUBLE_TAP_CHAIN_MS) seekTapCount + 1 else 1
-                    lastSeekTapTime = now
-                    val secs = seekTapCount * 10
-                    val newPos = (player.currentPosition +
-                        if (forward) secs * 1000L else -secs * 1000L)
+                    var totalSecs = 20
+                    var targetPos = (player.currentPosition +
+                        if (forward) totalSecs * 1000L else -totalSecs * 1000L)
                         .coerceIn(0L, player.duration.coerceAtLeast(0L))
-                    player.seekTo(newPos)
-                    seekFeedback = forward to secs
+                    player.seekTo(targetPos)
+                    seekTapCount = 2
+                    lastSeekTapTime = System.currentTimeMillis()
+                    seekFeedback = forward to totalSecs
+
+                    while (true) {
+                        withTimeoutOrNull(CONTINUOUS_TAP_WINDOW_MS) {
+                            awaitFirstDown()
+                        } ?: break
+                        val extraUp = waitForUpOrCancellation() ?: break
+                        val extraX = extraUp.position.x
+                        val extraForward = when {
+                            dtCenterPause && extraX < size.width / 3 -> false
+                            dtCenterPause && extraX >= size.width * 2 / 3 -> true
+                            dtCenterPause -> null
+                            else -> extraX > size.width / 2
+                        }
+                        // A centre tap ends the seek chain without
+                        // toggling the controls or pausing by accident.
+                        if (extraForward == null) break
+                        if (extraForward == forward) {
+                            totalSecs += 10
+                            targetPos = (targetPos +
+                                if (forward) 10_000L else -10_000L)
+                                .coerceIn(0L, player.duration.coerceAtLeast(0L))
+                        } else {
+                            // Opposite-side tap steps the accumulated
+                            // seek back by 10s instead of waking the UI.
+                            totalSecs -= 10
+                            targetPos = (targetPos +
+                                if (forward) -10_000L else 10_000L)
+                                .coerceIn(0L, player.duration.coerceAtLeast(0L))
+                        }
+                        player.seekTo(targetPos)
+                        seekTapCount = totalSecs / 10
+                        lastSeekTapTime = System.currentTimeMillis()
+                        seekFeedback = if (totalSecs > 0) forward to totalSecs else null
+                        if (totalSecs <= 0) break
+                    }
                 }
             }
             .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
@@ -2651,7 +2684,7 @@ fun PlayerScreen(
             }
         }
 
-        // Double-tap seek feedback: animated 10> / <10 text on the tapped side.
+        // Continuous tap-seek feedback: animated total on the tapped side.
         AnimatedVisibility(
             visible = seekFeedback != null,
             enter = fadeIn(animationSpec = tween(150)) +
