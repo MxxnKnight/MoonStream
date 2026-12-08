@@ -617,11 +617,11 @@ private fun MetaResultRow(
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Poster a third bigger (moon's 2026-11-21): 52x74 was too small
-        // to see properly. Same box serves Fix Metadata and Link to Title.
+        // Poster enlarged again (moon's 2026-12-09): 68x96 was still too
+        // small to recognize. Same box serves Fix Metadata and Link to Title.
         Box(
             modifier = Modifier
-                .size(width = 68.dp, height = 96.dp)
+                .size(width = 96.dp, height = 136.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(MsColors.Bg),
             contentAlignment = Alignment.Center,
@@ -635,14 +635,14 @@ private fun MetaResultRow(
                     ),
                     contentDescription = result.title,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Icon(
                     Icons.Filled.Image,
                     contentDescription = "No poster",
                     tint = Color.White.copy(alpha = 0.35f),
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(28.dp),
                 )
             }
         }
