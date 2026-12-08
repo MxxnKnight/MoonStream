@@ -1722,8 +1722,10 @@ fun PlayerScreen(
     // Auto-hide controls after 3s. Skipped while the trim panel is open
     // (moon's bug 2026-11-10: the trimmer vanished after a few seconds
     // like the normal UI — while trimming, the panel must stay put).
-    LaunchedEffect(controlsVisible, isPlaying, showTrimPanel) {
-        if (controlsVisible && isPlaying && !controlsLocked && !showTrimPanel) {
+    LaunchedEffect(controlsVisible, isPlaying, showTrimPanel, sheet) {
+        if (controlsVisible && isPlaying && !controlsLocked && !showTrimPanel &&
+            sheet != PlayerSheet.SUBS
+        ) {
             delay(3000)
             controlsVisible = false
         }
@@ -2162,7 +2164,7 @@ fun PlayerScreen(
                     icon = Icons.Filled.ArrowBack,
                     contentDescription = "Back",
                     onClick = onClose,
-                    enabled = !showTrimPanel,
+                    enabled = !showTrimPanel && !subsPanelMounted,
                 )
                 Spacer(Modifier.width(12.dp))
                 // Title pill (2026-11-14 redesign): Inter SemiBold, borderless,
@@ -2172,7 +2174,7 @@ fun PlayerScreen(
                         if (showEpisodesBtn) sheet = PlayerSheet.EPISODES
                         else if (showPlaylistBtn) sheet = PlayerSheet.PLAYLIST
                     },
-                    enabled = !showTrimPanel,
+                    enabled = !showTrimPanel && !subsPanelMounted,
                     shape = RoundedCornerShape(50),
                     color = Color.White.copy(alpha = 0.12f),
                     modifier = Modifier.playerPressScale(),
@@ -2199,7 +2201,7 @@ fun PlayerScreen(
                             icon = Icons.Filled.PlaylistPlay,
                             contentDescription = "Episodes",
                             onClick = { sheet = PlayerSheet.EPISODES },
-                            enabled = !showTrimPanel,
+                            enabled = !showTrimPanel && !subsPanelMounted,
                         )
                     }
                     if (showPlaylistBtn) {
@@ -2207,14 +2209,14 @@ fun PlayerScreen(
                             icon = Icons.Filled.List,
                             contentDescription = "Playlist",
                             onClick = { sheet = PlayerSheet.PLAYLIST },
-                            enabled = !showTrimPanel,
+                            enabled = !showTrimPanel && !subsPanelMounted,
                         )
                     }
                     PlayerIconButton(
                         icon = Icons.Filled.PhotoCamera,
                         contentDescription = "Screenshot",
                         onClick = { takeScreenshot() },
-                        enabled = !showTrimPanel,
+                        enabled = !showTrimPanel && !subsPanelMounted,
                     )
                     PlayerIconButton(
                         icon = Icons.Filled.ContentCut,
@@ -2234,7 +2236,7 @@ fun PlayerScreen(
                             controlsVisible = false
                             showUnlockPill = true
                         },
-                        enabled = !showTrimPanel,
+                        enabled = !showTrimPanel && !subsPanelMounted,
                     )
                 }
             }
@@ -2267,7 +2269,7 @@ fun PlayerScreen(
                     modifier = Modifier.graphicsLayer {
                         alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
                     },
-                    enabled = !showTrimPanel,
+                    enabled = !showTrimPanel && !subsPanelMounted,
                 )
                 // Big play/pause: 76dp circle, no border (mpvex-style).
                 Surface(
@@ -2301,7 +2303,7 @@ fun PlayerScreen(
                     modifier = Modifier.graphicsLayer {
                         alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
                     },
-                    enabled = !showTrimPanel,
+                    enabled = !showTrimPanel && !subsPanelMounted,
                 )
             }
         }
@@ -2313,9 +2315,6 @@ fun PlayerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
-                    }
                     .background(
                         Brush.verticalGradient(
                             listOf(Color.Transparent, Color.Black.copy(alpha = 0.7f))
@@ -2325,13 +2324,16 @@ fun PlayerScreen(
                     .padding(top = 8.dp, bottom = 12.dp),
             ) {
                 // Button row: left cluster (Subs, Audio) / right cluster
-                // (Aspect). It fades out in the trim split layout, while
-                // the seekbar below stays live for finding cut points.
+                // (Aspect). It fades out in the subtitle and trim split
+                // layouts, while the seekbar below stays live.
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                            alpha = 1f - maxOf(
+                                subsPanelProgress.value,
+                                trimPanelProgress.value,
+                            ).coerceIn(0f, 1f)
                         },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -2340,13 +2342,13 @@ fun PlayerScreen(
                             icon = Icons.Filled.ClosedCaption,
                             contentDescription = "Subtitles",
                             onClick = { openTrackSheet(PlayerSheet.SUBS) },
-                            enabled = !showTrimPanel && !trimPanelMounted,
+                            enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
                         )
                         PlayerIconButton(
                             icon = Icons.Filled.Audiotrack,
                             contentDescription = "Audio",
                             onClick = { openTrackSheet(PlayerSheet.AUDIO) },
-                            enabled = !showTrimPanel && !trimPanelMounted,
+                            enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
                         )
                     }
                     Spacer(Modifier.weight(1f))
@@ -2358,14 +2360,14 @@ fun PlayerScreen(
                                 icon = Icons.Filled.SkipNext,
                                 contentDescription = "Next episode",
                                 onClick = { switchEpisode(nextFile) },
-                                enabled = !showTrimPanel,
+                                enabled = !showTrimPanel && !subsPanelMounted,
                             )
                         }
                         // Aspect button shows the current mode as its label
                         // (mpvex-style stateful button).
                         Surface(
                             onClick = { cycleResize() },
-                            enabled = !showTrimPanel,
+                            enabled = !showTrimPanel && !subsPanelMounted,
                             shape = RoundedCornerShape(50),
                             color = Color.White.copy(alpha = 0.12f),
                             modifier = Modifier.height(45.dp).playerPressScale(),
@@ -2596,7 +2598,7 @@ fun PlayerScreen(
         // Hidden while controls are locked. Redesign (2026-11-14): poster
         // thumb + accent "Play now" pill, stacked above the Skip pill.
         if (showNextUp && nextUpFile != null && nextGroup != null &&
-            !controlsLocked && !showTrimPanel
+            !controlsLocked && !showTrimPanel && sheet != PlayerSheet.SUBS
         ) {
             Surface(
                 modifier = Modifier
@@ -2697,7 +2699,7 @@ fun PlayerScreen(
         }
 
         // Skip pill (2026-11-14 redesign): soft translucent capsule.
-        if (showSkip && !showTrimPanel) {
+        if (showSkip && !showTrimPanel && sheet != PlayerSheet.SUBS) {
             // currentSegment is non-null here (showSkip requires it).
             val seg = currentSegment!!
             SkipPill(
@@ -2727,7 +2729,7 @@ fun PlayerScreen(
         // 2026-11-14 redesign.
         if (savedResumePos > 10_000L &&
             currentPosition < savedResumePos - 10_000L &&
-            !controlsLocked && !showTrimPanel
+            !controlsLocked && !showTrimPanel && sheet != PlayerSheet.SUBS
         ) {
             SkipPill(
                 label = "Resume ${formatTime(savedResumePos)}",
@@ -2748,21 +2750,9 @@ fun PlayerScreen(
             )
         }
 
-        // Shrunk-player controls (moon's pick 2026-12-07): while the
-        // subtitle panel is open, the normal controls fade out and only
-        // play/pause plus expand-back stay on the player side.
-        if (sheet == PlayerSheet.SUBS) {
-            // Transparent blocker over the faded normal controls so their
-            // invisible buttons cannot be tapped through the preview.
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        indication = null,
-                        interactionSource = remember { MutableInteractionSource() },
-                    ) { /* consume taps on the shrunk player */ }
-            )
-        }
+        // Shrunk-player play/pause while the subtitle panel is open. The
+        // seekbar stays live below it; expand-back lives in the subtitle
+        // drawer header.
         if (subsPanelMounted) {
             Surface(
                 onClick = { if (isPlaying) player.pause() else player.play() },
@@ -2785,20 +2775,6 @@ fun PlayerScreen(
                     )
                 }
             }
-            PlayerIconButton(
-                icon = Icons.Filled.OpenInFull,
-                contentDescription = "Expand player",
-                onClick = {
-                    sheet = null
-                    controlsVisible = true
-                },
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .graphicsLayer {
-                        alpha = subsPanelProgress.value.coerceIn(0f, 1f)
-                    }
-                    .padding(top = 12.dp, end = 12.dp),
-            )
         }
         } // End player stage.
 
@@ -2876,7 +2852,7 @@ fun PlayerScreen(
                 modifier = if (mode == PlayerSheet.SUBS) {
                     // No scrim over the shrunk player: the subtitle panel
                     // owns only the right side, leaving play/pause and
-                    // expand-back tappable on the preview.
+                    // the seekbar tappable on the preview.
                     Modifier
                         .align(Alignment.CenterEnd)
                         .fillMaxHeight()
@@ -2980,19 +2956,36 @@ fun PlayerScreen(
                         )
                     }
                     } // end if (!isDrawer) — drag handle only for bottom sheets
-                    Text(
-                        when (mode) {
-                            PlayerSheet.SUBS -> "Subtitles"
-                            PlayerSheet.AUDIO -> "Audio"
-                            PlayerSheet.PLAYLIST -> "Playlist"
-                            PlayerSheet.EPISODES -> "Episodes"
-                            PlayerSheet.SUBLINES -> "Subtitle lines"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MsColors.TextPrimary,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            when (mode) {
+                                PlayerSheet.SUBS -> "Subtitles"
+                                PlayerSheet.AUDIO -> "Audio"
+                                PlayerSheet.PLAYLIST -> "Playlist"
+                                PlayerSheet.EPISODES -> "Episodes"
+                                PlayerSheet.SUBLINES -> "Subtitle lines"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MsColors.TextPrimary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (mode == PlayerSheet.SUBS) {
+                            PlayerIconButton(
+                                icon = Icons.Filled.OpenInFull,
+                                contentDescription = "Expand player",
+                                onClick = {
+                                    sheet = null
+                                    controlsVisible = true
+                                },
+                            )
+                        }
+                    }
                     when (mode) {
                         PlayerSheet.SUBS, PlayerSheet.AUDIO -> {
                             val forSubs = mode == PlayerSheet.SUBS
