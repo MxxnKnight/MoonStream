@@ -4291,8 +4291,9 @@ private fun UnlockSlider(
             .fillMaxWidth(0.72f)
             .height(56.dp)
             .onSizeChanged { widthPx = it.width.toFloat() }
-            .background(Color.Black.copy(alpha = 0.62f), RoundedCornerShape(28.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(28.dp))
+            // Same translucent-white pill as the seekbar section and
+            // gesture HUD (moon's pick 2026-12-09).
+            .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -4320,13 +4321,13 @@ private fun UnlockSlider(
             Icon(
                 Icons.Filled.Lock,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.65f),
+                tint = Color.White.copy(alpha = 0.9f),
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(8.dp))
             Text(
                 "Slide to unlock",
-                color = Color.White.copy(alpha = 0.65f),
+                color = Color.White.copy(alpha = 0.9f),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
