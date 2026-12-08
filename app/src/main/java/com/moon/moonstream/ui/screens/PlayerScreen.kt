@@ -685,15 +685,18 @@ fun PlayerScreen(
         onSwitchPlayer(url, "$mediaTitle ${episodeLabel(f)}", mediaTitle, mediaId, f.id)
     }
 
-    /** Adjust subtitle delay (250ms steps, ±10s), saved per entry. */
-    fun adjustDelay(delta: Long) {
-        val new = (delayMs + delta).coerceIn(-10_000L, 10_000L)
+    /** Set subtitle delay (±30s), saved per entry. */
+    fun setDelay(newMs: Long) {
+        val new = newMs.coerceIn(-30_000L, 30_000L)
         if (new == delayMs) return
         delayMs = new
         SubDelayPrefs.set(context, mediaId, new)
         AppLog.i("PLAYER", "Subtitle delay ${if (new >= 0) "+" else ""}${new}ms")
         // subPairs recomputes from delayMs; the load effect below rebuilds.
     }
+
+    /** Adjust subtitle delay in 250ms steps. */
+    fun adjustDelay(delta: Long) = setDelay(delayMs + delta)
 
     // Aspect-ratio cycle (moon's pick 2026-11-02): each tap → next mode.
     // Essential three only: Fit (letterbox), Fill/Stretch (fill, may distort),
@@ -974,22 +977,124 @@ fun PlayerScreen(
     // that's playing, tap one to jump there. Null = not loaded yet.
     var subCues by remember { mutableStateOf<List<com.moon.moonstream.ui.player.SubCue>?>(null) }
     var subCuesLoading by remember { mutableStateOf(false) }
+
+    /** The separate subtitle file Media3 selected, if any. Its format id
+     * is "sub_<index>" into mediaSubs. With [strictSelected], an embedded
+     * subtitle track returns null instead of falling back to a separate
+     * file that is not the one playing. */
+    fun activeSubtitleTrack(strictSelected: Boolean = false): SubTrack? {
+        val snap = player.currentTracks
+        val selGroup = snap.groups.find { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+        val format = selGroup?.let { g ->
+            val override = player.trackSelectionParameters.overrides[g.mediaTrackGroup]
+            val idx = try { override?.trackIndices?.get(0) ?: 0 } catch (e: Exception) { 0 }
+            try { g.getTrackFormat(idx) } catch (e: Exception) { null }
+        }
+        val subIdx = format?.id?.removePrefix("sub_")?.toIntOrNull()
+        if (subIdx != null && subIdx in mediaSubs.indices) return mediaSubs[subIdx]
+        if (strictSelected && selGroup != null) return null
+        return mediaSubs.firstOrNull()
+    }
+
+    // Subtitle sync (moon's pick 2026-12-09): tap when a line starts for
+    // nearest-cue sync, or pick the exact line heard from the ten lines
+    // around that moment. The anchor is captured at the tap, so loading
+    // the cue list or choosing from it does not move the sync point.
+    var syncAnchorMs by remember { mutableStateOf<Long?>(null) }
+    var syncAnchorDelayMs by remember { mutableLongStateOf(0L) }
+    var syncCues by remember { mutableStateOf<List<com.moon.moonstream.ui.player.SubCue>?>(null) }
+    var syncLoading by remember { mutableStateOf(false) }
+    var syncPickMode by remember { mutableStateOf(false) }
+    var syncWasPlaying by remember { mutableStateOf(false) }
+
+    fun clearSubtitleSync(resume: Boolean) {
+        val shouldResume = resume && syncPickMode && syncWasPlaying
+        syncAnchorMs = null
+        syncCues = null
+        syncLoading = false
+        syncPickMode = false
+        syncWasPlaying = false
+        if (shouldResume) player.play()
+    }
+
+    fun applySubtitleSync(cue: com.moon.moonstream.ui.player.SubCue) {
+        val anchor = syncAnchorMs ?: return
+        // Cue times already include the delay that was active at the tap.
+        val desiredDelay = syncAnchorDelayMs + (anchor - cue.startMs)
+        if (desiredDelay !in -30_000L..30_000L) {
+            MsToast.show("Sync is beyond the ±30s delay range")
+            clearSubtitleSync(resume = true)
+            return
+        }
+        setDelay(desiredDelay)
+        clearSubtitleSync(resume = true)
+        MsToast.show("Subtitles synced (${formatDelay(desiredDelay)})")
+    }
+
+    fun startSubtitleSync(pickLine: Boolean) {
+        if (syncLoading) return
+        val active = activeSubtitleTrack(strictSelected = true)
+        if (active == null) {
+            MsToast.show("Sync needs a separate subtitle file")
+            return
+        }
+        val ext = active.fileName.substringAfterLast('.', "").lowercase()
+        val scheme = active.uri.scheme?.lowercase()
+        if (ext !in setOf("srt", "vtt") || scheme !in setOf("tdsub", "http", "https")) {
+            MsToast.show("Sync works with channel SRT/VTT subtitles")
+            return
+        }
+        val anchor = player.currentPosition.coerceAtLeast(0L)
+        syncAnchorMs = anchor
+        syncAnchorDelayMs = delayMs
+        syncCues = null
+        syncLoading = true
+        syncPickMode = pickLine
+        syncWasPlaying = player.isPlaying
+        if (pickLine) player.pause()
+        ioScope.launch(Dispatchers.IO) {
+            val bytes = readSubtitleBytes(context, active.uri)
+            val cues = bytes?.let { SubtitleCues.parse(it, active.fileName) } ?: emptyList()
+            withContext(Dispatchers.Main) {
+                if (syncAnchorMs != anchor) return@withContext
+                syncLoading = false
+                if (cues.isEmpty()) {
+                    MsToast.show("Couldn't read these subtitles")
+                    clearSubtitleSync(resume = true)
+                    return@withContext
+                }
+                if (pickLine) {
+                    val nearestIdx = cues.indices.minByOrNull {
+                        kotlin.math.abs(cues[it].startMs - anchor)
+                    } ?: 0
+                    val startIdx = (nearestIdx - 5)
+                        .coerceIn(0, (cues.size - 10).coerceAtLeast(0))
+                    syncCues = cues.subList(
+                        startIdx,
+                        minOf(cues.size, startIdx + 10),
+                    )
+                } else {
+                    val nearest = cues.minByOrNull {
+                        kotlin.math.abs(it.startMs - anchor)
+                    }
+                    if (nearest == null) clearSubtitleSync(resume = true)
+                    else applySubtitleSync(nearest)
+                }
+            }
+        }
+    }
+
+    // Leaving the subtitle drawer cancels an unfinished line pick and
+    // resumes playback if picking paused it.
+    LaunchedEffect(sheet) {
+        if (sheet != PlayerSheet.SUBS && syncPickMode && syncAnchorMs != null) {
+            clearSubtitleSync(resume = true)
+        }
+    }
+
     fun openSubLines() {
         if (subCuesLoading) return
-        // The active subtitle track: the one Media3 selected (its id is
-        // "sub_<index>" into mediaSubs), else the first subtitle we have.
-        val active = run {
-            val snap = player.currentTracks
-            val selGroup = snap.groups.find { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
-            val format = selGroup?.let { g ->
-                val override = player.trackSelectionParameters.overrides[g.mediaTrackGroup]
-                val idx = try { override?.trackIndices?.get(0) ?: 0 } catch (e: Exception) { 0 }
-                try { g.getTrackFormat(idx) } catch (e: Exception) { null }
-            }
-            val subIdx = format?.id?.removePrefix("sub_")?.toIntOrNull()
-            if (subIdx != null && subIdx in mediaSubs.indices) mediaSubs[subIdx]
-            else mediaSubs.firstOrNull()
-        }
+        val active = activeSubtitleTrack()
         if (active == null) {
             MsToast.show("No subtitles on this video")
             return
@@ -3069,6 +3174,110 @@ fun PlayerScreen(
                                         // Compact padding, same as above.
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                     )
+                                }
+                                // Sync (moon's pick 2026-12-09): tap when
+                                // a line starts, or pick the exact line
+                                // heard from the ten lines around now.
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    MsOutlinePill(
+                                        text = "Tap to sync",
+                                        onClick = { startSubtitleSync(pickLine = false) },
+                                        enabled = !syncLoading,
+                                        fontSize = 14,
+                                        contentPadding = PaddingValues(
+                                            horizontal = 12.dp,
+                                            vertical = 10.dp,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MsOutlinePill(
+                                        text = "Pick line",
+                                        onClick = { startSubtitleSync(pickLine = true) },
+                                        enabled = !syncLoading,
+                                        fontSize = 14,
+                                        contentPadding = PaddingValues(
+                                            horizontal = 12.dp,
+                                            vertical = 10.dp,
+                                        ),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                Text(
+                                    "Tap when a line starts, or pick the line you heard.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MsColors.TextSecondary,
+                                    modifier = Modifier.padding(top = 6.dp),
+                                )
+                                if (syncLoading && syncPickMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        IosSpinner()
+                                    }
+                                }
+                                val pickedCues = syncCues
+                                val syncAnchor = syncAnchorMs
+                                if (pickedCues != null && syncAnchor != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            "Line heard at ${formatTime(syncAnchor)}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MsColors.TextSecondary,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        MsOutlinePill(
+                                            text = "Cancel",
+                                            onClick = { clearSubtitleSync(resume = true) },
+                                            fontSize = 13,
+                                            contentPadding = PaddingValues(
+                                                horizontal = 12.dp,
+                                                vertical = 8.dp,
+                                            ),
+                                        )
+                                    }
+                                    pickedCues.forEach { cue ->
+                                        val isNearest = cue == pickedCues.minByOrNull {
+                                            kotlin.math.abs(it.startMs - syncAnchor)
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { applySubtitleSync(cue) }
+                                                .padding(vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(
+                                                formatTime(cue.startMs),
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                ),
+                                                color = if (isNearest) MsColors.Accent
+                                                else MsColors.TextSecondary,
+                                                modifier = Modifier.width(64.dp),
+                                            )
+                                            Text(
+                                                cue.text,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (isNearest) MsColors.Accent
+                                                else MsColors.TextPrimary,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
                                 }
                                 // Appearance (moon's pick 2026-11-02).
                                 Spacer(Modifier.height(4.dp))
