@@ -3057,8 +3057,9 @@ fun PlayerScreen(
                                 tween(durationMillis = 500, easing = FastOutSlowInEasing),
                             )
                         }
-                        val rippleScale = 0.45f + rippleProgress.value * 0.55f
-                        val rippleAlpha = 0.20f * (1f - rippleProgress.value)
+                        val rippleScale = 0.30f + rippleProgress.value * 0.70f
+                        val rippleAlpha = 0.16f * (1f - rippleProgress.value)
+                        val rippleRingAlpha = 0.55f * (1f - rippleProgress.value)
                         Box(
                             modifier = Modifier
                                 .offset(
@@ -3079,6 +3080,11 @@ fun PlayerScreen(
                                     }
                                     .background(
                                         Color.White.copy(alpha = rippleAlpha),
+                                        CircleShape,
+                                    )
+                                    .border(
+                                        3.dp,
+                                        Color.White.copy(alpha = rippleRingAlpha),
                                         CircleShape,
                                     ),
                             )
