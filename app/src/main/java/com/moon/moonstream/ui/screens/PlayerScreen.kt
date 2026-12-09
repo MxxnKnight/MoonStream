@@ -1553,11 +1553,16 @@ fun PlayerScreen(
     var lastTrimPreviewSeekAt by remember { mutableLongStateOf(0L) }
 
     fun previewTrimSeek(targetMs: Long, force: Boolean = false) {
-        trimPreviewTargetMs = targetMs
+        val target = targetMs.coerceIn(0L, player.duration.coerceAtLeast(0L))
+        trimPreviewTargetMs = target
         val now = System.currentTimeMillis()
-        if (force || now - lastTrimPreviewSeekAt >= 120L) {
+        // Do not flood a network stream with overlapping preview seeks:
+        // while one seek is buffering, remember the latest target and
+        // land on it when the drag finishes.
+        if (!force && player.playbackState == Player.STATE_BUFFERING) return
+        if (force || now - lastTrimPreviewSeekAt >= 250L) {
             lastTrimPreviewSeekAt = now
-            player.seekTo(targetMs)
+            player.seekTo(target)
         }
     }
 
@@ -1734,6 +1739,18 @@ fun PlayerScreen(
     // Playback state UI (moon's bug 2026-11-02: black screen, no feedback).
     var isBuffering by remember { mutableStateOf(true) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    // Buffering loader: delay 800ms so quick seeks do not flicker it.
+    // Rendered inside the player stage below, so in subtitle/trim split
+    // layouts it centres on the shrunk player instead of the full screen.
+    var showBufferLoader by remember { mutableStateOf(false) }
+    LaunchedEffect(isBuffering) {
+        if (isBuffering) {
+            delay(800)
+            if (isBuffering) showBufferLoader = true
+        } else {
+            showBufferLoader = false
+        }
+    }
 
     // Log what we're about to play (source + path, no query).
     LaunchedEffect(playUri) {
@@ -2973,6 +2990,23 @@ fun PlayerScreen(
                 }
             }
         }
+
+        // Buffering spinner inside the stage: full-screen normally, and
+        // centred on the shrunk player in subtitle/trim split layouts.
+        if (showBufferLoader && playerError == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                IosSpinner(
+                    modifier = Modifier.size(48.dp),
+                    color = Color.White,
+                    size = 32.dp,
+                )
+            }
+        }
         } // End player stage.
 
         // Trim panel beside the shrunk player (moon's pick 2026-12-07).
@@ -2992,8 +3026,16 @@ fun PlayerScreen(
                 onToggleStep = { trimStepFrame = !trimStepFrame },
                 onNudgeStart = { dir -> nudgeTrimMark(true, dir) },
                 onNudgeEnd = { dir -> nudgeTrimMark(false, dir) },
-                onSetStart = { trimStartMs = player.currentPosition },
-                onSetEnd = { trimEndMs = player.currentPosition },
+                onSetStart = {
+                    val end = trimEndMs ?: duration
+                    trimStartMs = player.currentPosition
+                        .coerceIn(0L, (end - 1L).coerceAtLeast(0L))
+                },
+                onSetEnd = {
+                    val start = trimStartMs ?: 0L
+                    trimEndMs = player.currentPosition
+                        .coerceIn((start + 1L).coerceAtMost(duration), duration)
+                },
                 onJumpToStart = { trimStartMs?.let { player.seekTo(it) } },
                 onJumpToEnd = { trimEndMs?.let { player.seekTo(it) } },
                 onRangeChange = { range -> applyTrimRange(range) },
@@ -3747,40 +3789,6 @@ fun PlayerScreen(
             }
         }
 
-        // Loading spinner while the stream buffers (moon's bug 2026-11-02:
-        // Full-screen buffering loader (moon's request 2026-11-03):
-        // shows during initial load AND when seeks take time. Uses a delay
-        // so quick seeks don't flicker the loader — 800ms, not 400ms:
-        // the G96's decoder restart after an in-buffer seek runs past
-        // 400ms (moon's 2026-11-13 video still flashed the spinner), while
-        // a real network stall lasts seconds, so the extra wait costs
-        // nothing there (moon's pick 2026-11-14).
-        var showBufferLoader by remember { mutableStateOf(false) }
-        LaunchedEffect(isBuffering) {
-            if (isBuffering) {
-                kotlinx.coroutines.delay(800)
-                // Re-check: still buffering after the delay?
-                if (isBuffering) showBufferLoader = true
-            } else {
-                showBufferLoader = false
-            }
-        }
-        if (showBufferLoader && playerError == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                // iOS spinner loader (moon's pick 2026-11-04 — replaces Expressive morphing).
-                IosSpinner(
-                    modifier = Modifier.size(48.dp),
-                    color = Color.White,
-                    size = 32.dp,
-                )
-            }
-        }
-
         // Playback error: show what failed + retry (never a silent black).
         if (playerError != null) {
             Box(
@@ -4270,8 +4278,13 @@ private fun TrimDrawer(
     // Slider range: unset marks show as the full video; dragging a
     // handle sets that mark (see applyTrimRange).
     val durF = durationMs.coerceAtLeast(1L).toFloat()
+    val rawStart = (startMs?.toFloat() ?: 0f).coerceIn(0f, durF)
+    val rawEnd = (endMs?.toFloat() ?: durF).coerceIn(0f, durF)
+    // RangeSlider crashes if start > end. Marks can cross when Set
+    // start/end are captured out of order, so always hand it a sorted
+    // range even if the stored marks are temporarily crossed.
     val sliderValue: ClosedFloatingPointRange<Float> =
-        (startMs?.toFloat() ?: 0f).coerceIn(0f, durF)..(endMs?.toFloat() ?: durF).coerceIn(0f, durF)
+        minOf(rawStart, rawEnd)..maxOf(rawStart, rawEnd)
     val scrollState = rememberScrollState()
     Column(
         modifier = modifier
