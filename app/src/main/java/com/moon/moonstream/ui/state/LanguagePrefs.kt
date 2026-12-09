@@ -23,6 +23,9 @@ object LanguagePrefs {
     private const val KEY_AUDIO_FIRST = "lang_audio_first"
     private const val KEY_AUDIO_SECOND = "lang_audio_second"
     private const val KEY_DOUBLE_TAP_CENTER_PAUSE = "player_dt_center_pause"
+    private const val KEY_HOLD_TO_SPEED = "player_hold_to_speed"
+    private const val KEY_HOLD_SPEED = "player_hold_speed"
+    private const val KEY_PLAYER_BRIGHTNESS = "player_brightness_percent"
 
     fun subtitleFirst(context: Context): String =
         SettingsPrefs.getString(context, KEY_SUB_FIRST, "Mal")
@@ -54,6 +57,33 @@ object LanguagePrefs {
 
     fun setDoubleTapCenterPause(context: Context, enabled: Boolean) =
         SettingsPrefs.setBool(context, KEY_DOUBLE_TAP_CENTER_PAUSE, enabled)
+
+    /** Hold the video to play faster (moon's pick 2026-12-09). Off by default. */
+    fun holdToSpeed(context: Context): Boolean =
+        SettingsPrefs.getBool(context, KEY_HOLD_TO_SPEED, false)
+
+    fun setHoldToSpeed(context: Context, enabled: Boolean) =
+        SettingsPrefs.setBool(context, KEY_HOLD_TO_SPEED, enabled)
+
+    /** Hold-to-speed multiplier: 2x, 3x, 4x, or 5x. */
+    fun holdSpeed(context: Context): Int =
+        SettingsPrefs.getInt(context, KEY_HOLD_SPEED, 2).coerceIn(2, 5)
+
+    fun setHoldSpeed(context: Context, speed: Int) =
+        SettingsPrefs.setInt(context, KEY_HOLD_SPEED, speed.coerceIn(2, 5))
+
+    /** Last brightness set with the player gesture, or null if never set. */
+    fun playerBrightness(context: Context): Float? {
+        val percent = SettingsPrefs.getInt(context, KEY_PLAYER_BRIGHTNESS, -1)
+        return if (percent in 0..100) percent / 100f else null
+    }
+
+    fun setPlayerBrightness(context: Context, brightness: Float) =
+        SettingsPrefs.setInt(
+            context,
+            KEY_PLAYER_BRIGHTNESS,
+            (brightness.coerceIn(0f, 1f) * 100f).toInt(),
+        )
 
     /** ISO-639-2 code Media3 understands, or null for "no preference". */
     private val ISO = mapOf(

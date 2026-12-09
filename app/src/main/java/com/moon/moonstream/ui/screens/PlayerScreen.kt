@@ -297,6 +297,14 @@ fun PlayerScreen(
     // on a few coarse points and precise seeking was impossible.
     var scrubMs by remember { mutableStateOf<Long?>(null) }
 
+    fun hideSystemBars() {
+        val window = activity?.window ?: return
+        val insets = WindowCompat.getInsetsController(window, window.decorView)
+        insets.hide(WindowInsetsCompat.Type.systemBars())
+        insets.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
     // moon's rule: video plays in landscape + true fullscreen (like video players).
     // Orientation: landscape while playing. Keyed on streamFileId so it
     // re-applies when switching episodes (moon's bug 2026-11-02: Next
@@ -316,9 +324,7 @@ fun PlayerScreen(
         // the "screen turns off, have to unlock again" were the same bug.
         window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val insets = window?.let { WindowCompat.getInsetsController(it, it.decorView) }
-        insets?.hide(WindowInsetsCompat.Type.systemBars())
-        insets?.systemBarsBehavior =
-            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        hideSystemBars()
         onDispose {
             if (!isSwitching) {
                 activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -478,12 +484,13 @@ fun PlayerScreen(
         )
     }
     var brightness by remember {
+        val saved = LanguagePrefs.playerBrightness(context)
         val cur = try {
             activity?.window?.attributes?.screenBrightness ?: -1f
         } catch (e: Exception) {
             -1f
         }
-        mutableFloatStateOf(if (cur >= 0f) cur else 0.5f)
+        mutableFloatStateOf(saved ?: if (cur >= 0f) cur else 0.5f)
     }
     var gestureHud by remember { mutableStateOf<GestureHud?>(null) }
 
@@ -492,12 +499,20 @@ fun PlayerScreen(
         // the swipe at 5%. 0 is the dimmest the hardware goes — the
         // screen stays on, just very dark, and a swipe up brings it back.
         brightness = v.coerceIn(0f, 1f)
+        LanguagePrefs.setPlayerBrightness(context, brightness)
         try {
             activity?.window?.attributes?.let { lp ->
                 lp.screenBrightness = brightness
                 activity?.window?.attributes = lp
             }
         } catch (e: Exception) { /* never break playback */ }
+    }
+
+    // Restore the last gesture brightness for this and later videos.
+    // Volume needs no app storage: the gesture changes Android's music
+    // stream volume, which the system itself remembers.
+    LaunchedEffect(Unit) {
+        LanguagePrefs.playerBrightness(context)?.let { setBrightness(it) }
     }
 
     // Hide the gesture HUD shortly after the last adjustment.
@@ -589,6 +604,10 @@ fun PlayerScreen(
     // Double-tap center = pause/play (moon's 2026-11-18): optional toggle in
     // Settings → In-app player. Off by default; read once when the player opens.
     val dtCenterPause = remember { LanguagePrefs.doubleTapCenterPause(context) }
+    // Hold to speed up (moon's pick 2026-12-09): optional, off by default;
+    // speed is 2x/3x/4x/5x from Settings → In-app player.
+    val holdToSpeed = remember { LanguagePrefs.holdToSpeed(context) }
+    val holdSpeed = remember { LanguagePrefs.holdSpeed(context) }
     // Per-entry remembered language (moon's pick 2026-11-10): the track
     // language picked once for this entry wins over the global Settings
     // choice on every later episode.
@@ -1494,12 +1513,12 @@ fun PlayerScreen(
         }
     }
 
-    // Continuous tap-seek feedback (moon's pick 2026-12-09, mpvRx-style):
-    // two taps show 20, then each extra tap adds 10 (30, 40...). Arrows,
-    // not +10s/-10s (moon's 2026-11-14).
+    // Continuous tap-seek feedback: two taps show 10, then each extra tap
+    // adds 10 (20, 30...). Arrows, not +10s/-10s (moon's 2026-11-14).
     var seekFeedback by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     var lastSeekTapTime by remember { mutableStateOf(0L) }
     var seekTapCount by remember { mutableStateOf(0) }
+    var holdSpeedActive by remember { mutableStateOf(false) }
     // Double-tap timing (moon's 2026-11-16): the stock 300ms window was
     // too tight for his relaxed double-taps, so they counted as two
     // single taps and woke the UI instead of seeking.
@@ -1910,6 +1929,13 @@ fun PlayerScreen(
         }
     }
 
+    // Keep notification/navigation bars hidden while video is playing.
+    // Re-apply when playback starts and when controls auto-hide, in case
+    // rotation or a transient swipe left the shade/bars showing.
+    LaunchedEffect(isPlaying, controlsVisible) {
+        if (isPlaying) hideSystemBars()
+    }
+
     // Trim loop preview (moon's pick 2026-11-10): while armed, the marked
     // range plays on repeat. Starting, pausing and resuming are handled by
     // toggleTrimPreview; this loop only jumps back to the start when a
@@ -2114,7 +2140,10 @@ fun PlayerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .pointerInput(controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
+            .pointerInput(
+                sheet, controlsLocked, showTrimPanel, subsPanelMounted,
+                trimPanelMounted, holdToSpeed, holdSpeed,
+            ) {
                 // Custom tap detection (moon's 2026-11-16): the stock
                 // detectTapGestures only counts two taps as a double-tap
                 // within ~300ms — moon's relaxed double-taps are slower
@@ -2126,13 +2155,13 @@ fun PlayerScreen(
                 // adding 10s without needing new tap pairs, so a slower
                 // extra tap cannot fall through as a UI-toggle single tap.
                 awaitEachGesture {
-                    awaitFirstDown()
+                    val firstDown = awaitFirstDown()
                     // While a split layout is open or animating, only its
                     // own controls act on the player side; taps elsewhere
                     // do nothing.
                     if (subsPanelMounted || trimPanelMounted) return@awaitEachGesture
-                    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
                     if (controlsLocked) {
+                        waitForUpOrCancellation() ?: return@awaitEachGesture
                         // Locked: tap reveals the slide-to-unlock pill at
                         // once — no double-tap to wait for while locked.
                         showUnlockPill = true
@@ -2140,7 +2169,61 @@ fun PlayerScreen(
                     }
                     // While trimming, a tap must not hide the panel
                     // (moon's bug 2026-11-10) — taps do nothing at all.
-                    if (showTrimPanel) return@awaitEachGesture
+                    if (showTrimPanel) {
+                        waitForUpOrCancellation()
+                        return@awaitEachGesture
+                    }
+                    if (holdToSpeed && sheet == null) {
+                        var holdStarted = false
+                        var moved = false
+                        var firstUpSeen = false
+                        val deadline = firstDown.uptimeMillis + 450L
+                        while (!firstUpSeen && !moved && !holdStarted) {
+                            val remaining =
+                                deadline - android.os.SystemClock.uptimeMillis()
+                            if (remaining <= 0L) {
+                                holdStarted = true
+                                break
+                            }
+                            val event = withTimeoutOrNull(remaining) {
+                                awaitPointerEvent()
+                            }
+                            if (event == null) {
+                                holdStarted = true
+                                break
+                            }
+                            val change = event.changes.firstOrNull {
+                                it.id == firstDown.id
+                            } ?: continue
+                            if (change.isCanceled) return@awaitEachGesture
+                            if (!change.pressed) {
+                                firstUpSeen = true
+                            } else if (
+                                (change.position - firstDown.position)
+                                    .getDistance() > viewConfiguration.touchSlop
+                            ) {
+                                moved = true
+                            }
+                        }
+                        if (holdStarted) {
+                            val previousSpeed = player.playbackParameters.speed
+                            player.setPlaybackSpeed(holdSpeed.toFloat())
+                            holdSpeedActive = true
+                            try {
+                                waitForUpOrCancellation()
+                            } finally {
+                                player.setPlaybackSpeed(previousSpeed)
+                                holdSpeedActive = false
+                            }
+                            return@awaitEachGesture
+                        }
+                        if (moved) {
+                            waitForUpOrCancellation()
+                            return@awaitEachGesture
+                        }
+                    } else {
+                        waitForUpOrCancellation() ?: return@awaitEachGesture
+                    }
                     val secondDown = withTimeoutOrNull(DOUBLE_TAP_WINDOW_MS) {
                         awaitFirstDown()
                     }
@@ -2162,18 +2245,17 @@ fun PlayerScreen(
                         if (wasPlaying) player.pause() else player.play()
                         return@awaitEachGesture
                     }
-                    // Continuous tap-seek (moon's pick 2026-12-09,
-                    // mpvRx-style): the first two taps seek 20s, then
-                    // every extra tap within the window adds another
-                    // 10s — 3 taps = 30s, 4 taps = 40s, and so on.
+                    // Continuous tap-seek: the first two taps seek 10s,
+                    // then every extra tap within the window adds another
+                    // 10s — 3 taps = 20s, 4 taps = 30s, and so on.
                     val forward = if (dtCenterPause) tapX >= size.width * 2 / 3
                         else tapX > size.width / 2
-                    var totalSecs = 20
+                    var totalSecs = 10
                     var targetPos = (player.currentPosition +
                         if (forward) totalSecs * 1000L else -totalSecs * 1000L)
                         .coerceIn(0L, player.duration.coerceAtLeast(0L))
                     player.seekTo(targetPos)
-                    seekTapCount = 2
+                    seekTapCount = 1
                     lastSeekTapTime = System.currentTimeMillis()
                     seekFeedback = forward to totalSecs
 
@@ -2612,8 +2694,8 @@ fun PlayerScreen(
                 // Seekbar section: elapsed time — bar — total/remaining time,
                 // all inside one long translucent pill matching the title and
                 // player buttons (moon's pick 2026-12-07).
-                if (duration > 0L) {
-                    Row(
+                // Always show the seekbar pill, even before duration is known.
+                Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
@@ -2681,7 +2763,6 @@ fun PlayerScreen(
                             textAlign = TextAlign.End,
                         )
                     }
-                }
             }
         }
 
@@ -2756,6 +2837,30 @@ fun PlayerScreen(
                         controlsVisible = true
                     },
                     modifier = Modifier.padding(bottom = 64.dp),
+                )
+            }
+        }
+
+        // Hold-to-speed indicator.
+        if (holdSpeedActive) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Text(
+                    "${holdSpeed}x",
+                    color = Color.White.copy(alpha = 0.9f),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    modifier = Modifier
+                        .padding(top = 24.dp)
+                        .background(
+                            Color.White.copy(alpha = 0.12f),
+                            RoundedCornerShape(50),
+                        )
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
         }

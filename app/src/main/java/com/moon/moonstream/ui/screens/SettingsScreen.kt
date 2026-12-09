@@ -177,6 +177,8 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
     var audioLangFirst by remember { mutableStateOf(LanguagePrefs.audioFirst(context)) }
     var audioLangSecond by remember { mutableStateOf(LanguagePrefs.audioSecond(context)) }
     var dtCenterPause by remember { mutableStateOf(LanguagePrefs.doubleTapCenterPause(context)) }
+    var holdToSpeed by remember { mutableStateOf(LanguagePrefs.holdToSpeed(context)) }
+    var holdSpeed by remember { mutableStateOf(LanguagePrefs.holdSpeed(context)) }
 
     // --- Appearance state ---
     // (Duplicate protection removed 2026-11-18 — never wired; moon's audit.)
@@ -1020,6 +1022,29 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                     LanguagePrefs.setDoubleTapCenterPause(context, it)
                     MsToast.show(if (it) "Center double-tap pauses" else "Center double-tap seeks")
                 })
+            }
+            SettingRow(
+                title = "Hold to speed up",
+                info = "When on, press and hold the video to play faster. Release to return to normal speed.",
+            ) {
+                MsToggle(checked = holdToSpeed, onCheckedChange = {
+                    holdToSpeed = it
+                    LanguagePrefs.setHoldToSpeed(context, it)
+                    MsToast.show(if (it) "Hold to speed up on" else "Hold to speed up off")
+                })
+            }
+            SettingBlock(
+                title = "Hold speed",
+                info = "The playback speed used while holding the video.",
+            ) {
+                MsDropdown(
+                    selected = "${holdSpeed}x",
+                    options = listOf("2x", "3x", "4x", "5x"),
+                    onSelect = {
+                        holdSpeed = it.removeSuffix("x").toIntOrNull()?.coerceIn(2, 5) ?: 2
+                        LanguagePrefs.setHoldSpeed(context, holdSpeed)
+                    },
+                )
             }
             SettingBlock(
                 title = "Subtitle language",
