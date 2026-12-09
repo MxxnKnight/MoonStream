@@ -2749,7 +2749,7 @@ fun PlayerScreen(
                         PlayerExpandablePill {
                             if (!abExpanded) {
                                 PlayerPillSegment(
-                                    text = "A-B",
+                                    abIcon = true,
                                     contentDescription = "A-B loop",
                                     active = abStartMs != null && abEndMs != null,
                                     enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
@@ -4206,11 +4206,47 @@ private fun buildMediaItem(video: Uri, subs: List<SubTrack>): MediaItem =
         )
         .build()
 
+/** mpvRx-style A-B icon: two overlapping circles with A and B inside. */
+@Composable
+private fun AbLoopIcon(color: Color) {
+    Box(modifier = Modifier.width(30.dp).height(22.dp)) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .size(22.dp)
+                .border(1.5.dp, color, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "A",
+                color = color,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .size(22.dp)
+                .border(1.5.dp, color, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                "B",
+                color = color,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+    }
+}
+
 /** One segment inside an expanded player pill (A-B loop / screenshot). */
 @Composable
 private fun PlayerPillSegment(
     text: String? = null,
     icon: ImageVector? = null,
+    abIcon: Boolean = false,
     contentDescription: String,
     active: Boolean = false,
     enabled: Boolean = true,
@@ -4224,7 +4260,12 @@ private fun PlayerPillSegment(
         modifier = Modifier.size(45.dp).playerPressScale(),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            if (icon != null) {
+            if (abIcon) {
+                AbLoopIcon(
+                    color = if (active) MsColors.Accent
+                        else Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+                )
+            } else if (icon != null) {
                 Icon(
                     icon,
                     contentDescription = contentDescription,
@@ -4253,7 +4294,9 @@ private fun PlayerExpandablePill(
     Surface(
         shape = RoundedCornerShape(50),
         color = Color.White.copy(alpha = 0.12f),
-        modifier = Modifier.height(45.dp).animateContentSize(),
+        modifier = Modifier.height(45.dp).animateContentSize(
+            animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
+        ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             content()
