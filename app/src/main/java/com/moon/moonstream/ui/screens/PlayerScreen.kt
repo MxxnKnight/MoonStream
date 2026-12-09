@@ -1599,6 +1599,7 @@ fun PlayerScreen(
     // Continuous tap-seek feedback: two taps show 10, then each extra tap
     // adds 10 (20, 30...). Arrows, not +10s/-10s (moon's 2026-11-14).
     var seekFeedback by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
+    var seekRippleKey by remember { mutableIntStateOf(0) }
     var lastSeekTapTime by remember { mutableStateOf(0L) }
     var seekTapCount by remember { mutableStateOf(0) }
     var holdSpeedActive by remember { mutableStateOf(false) }
@@ -2361,6 +2362,7 @@ fun PlayerScreen(
                     seekTapCount = 1
                     lastSeekTapTime = System.currentTimeMillis()
                     seekFeedback = forward to totalSecs
+                    seekRippleKey++
 
                     while (true) {
                         withTimeoutOrNull(CONTINUOUS_TAP_WINDOW_MS) {
@@ -2394,6 +2396,7 @@ fun PlayerScreen(
                         seekTapCount = totalSecs / 10
                         lastSeekTapTime = System.currentTimeMillis()
                         seekFeedback = if (totalSecs > 0) forward to totalSecs else null
+                        seekRippleKey++
                         if (totalSecs <= 0) break
                     }
                 }
@@ -2652,7 +2655,7 @@ fun PlayerScreen(
                 // Seek buttons with round overlay like other player icons
                 // (moon's request 2026-11-04: too close to pause, add the circle).
                 PlayerIconButton(
-                    icon = Icons.Filled.Replay10,
+                    icon = Icons.Filled.FastRewind,
                     contentDescription = "Back 10s",
                     onClick = {
                         player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0L))
@@ -2683,7 +2686,7 @@ fun PlayerScreen(
                 // Seek buttons with round overlay like other player icons
                 // (moon's request 2026-11-04: too close to pause, add the circle).
                 PlayerIconButton(
-                    icon = Icons.Filled.Forward10,
+                    icon = Icons.Filled.FastForward,
                     contentDescription = "Forward 10s",
                     onClick = {
                         player.seekTo(
@@ -3036,15 +3039,48 @@ fun PlayerScreen(
                     contentAlignment =
                         if (forward) Alignment.CenterEnd else Alignment.CenterStart,
                 ) {
-                    // Text only, no background or outline (moon's request 2026-11-04).
-                    Text(
-                        if (forward) "${secs}>" else "<${secs}",
-                        color = Color.White.copy(alpha = 0.7f),
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        modifier = Modifier.padding(horizontal = 56.dp),
+                    // Small half-circle ripple centred on the tapped edge:
+                    // the circle centre sits on the screen edge, so only
+                    // the inner half is visible.
+                    key(seekRippleKey) {
+                        val rippleProgress = remember { Animatable(0f) }
+                        LaunchedEffect(Unit) {
+                            rippleProgress.animateTo(
+                                1f,
+                                tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                            )
+                        }
+                        val rippleScale = 0.35f + rippleProgress.value * 0.65f
+                        val rippleAlpha = 0.28f * (1f - rippleProgress.value)
+                        Box(
+                            modifier = Modifier
+                                .offset(x = if (forward) 70.dp else (-70).dp)
+                                .size(140.dp)
+                                .graphicsLayer {
+                                    scaleX = rippleScale
+                                    scaleY = rippleScale
+                                }
+                                .background(
+                                    Color.White.copy(alpha = rippleAlpha),
+                                    CircleShape,
+                                ),
+                        )
+                    }
+                    Icon(
+                        imageVector = if (forward) {
+                            Icons.Filled.FastForward
+                        } else {
+                            Icons.Filled.FastRewind
+                        },
+                        contentDescription = if (forward) {
+                            "Forward ${secs}s"
+                        } else {
+                            "Back ${secs}s"
+                        },
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier
+                            .padding(horizontal = 56.dp)
+                            .size(54.dp),
                     )
                 }
             }
