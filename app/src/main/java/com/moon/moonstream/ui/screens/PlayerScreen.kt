@@ -2195,7 +2195,6 @@ fun PlayerScreen(
                             val change = event.changes.firstOrNull {
                                 it.id == firstDown.id
                             } ?: continue
-                            if (change.isCanceled) return@awaitEachGesture
                             if (!change.pressed) {
                                 firstUpSeen = true
                             } else if (
