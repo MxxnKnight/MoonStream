@@ -1,5 +1,9 @@
 package com.moon.moonstream.ui.screens
 
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -37,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,13 +51,20 @@ import com.moon.moonstream.ui.components.BareIconButton
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsToast
 import com.moon.moonstream.ui.theme.MsColors
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Diagnostics log viewer. Real lines from AppLog; auto-scrolls to the newest.
  */
 @Composable
 fun LogsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     // SNAPSHOT (moon's bug 2026-11-05): AppLog.lines is a live ring buffer.
     // Observing it directly caused black screen on swipe-up (evicted items
@@ -74,6 +87,53 @@ fun LogsScreen(onBack: () -> Unit) {
 
     fun refresh() {
         snapshot = com.moon.moonstream.util.AppLog.lines.toList()
+    }
+
+    var downloading by remember { mutableStateOf(false) }
+    fun downloadLogs() {
+        if (downloading) return
+        downloading = true
+        val currentLines = lines
+        scope.launch(Dispatchers.IO) {
+            try {
+                val text = com.moon.moonstream.util.AppLog.exportText(currentLines)
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+                    .format(Date())
+                val name = "moonstream-logs-$stamp.txt"
+                val bytes = text.toByteArray(Charsets.UTF_8)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Downloads.DISPLAY_NAME, name)
+                        put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "Download/MoonStream")
+                    }
+                    val uri = context.contentResolver.insert(
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
+                    ) ?: throw IllegalStateException("Could not create download entry")
+                    context.contentResolver.openOutputStream(uri)?.use {
+                        it.write(bytes)
+                    } ?: throw IllegalStateException("Could not write download")
+                } else {
+                    val dir = File(
+                        Environment.getExternalStoragePublicDirectory(
+                            Environment.DIRECTORY_DOWNLOADS
+                        ),
+                        "MoonStream",
+                    )
+                    dir.mkdirs()
+                    File(dir, name).writeBytes(bytes)
+                }
+                withContext(Dispatchers.Main) {
+                    MsToast.show("Saved to Downloads/MoonStream/$name")
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    MsToast.show("Log download failed: ${e.message}")
+                }
+            } finally {
+                withContext(Dispatchers.Main) { downloading = false }
+            }
+        }
     }
 
     Column(
@@ -99,6 +159,20 @@ fun LogsScreen(onBack: () -> Unit) {
                 color = MsColors.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
+            MsOutlinePill(
+                text = if (downloading) "Saving" else "Download",
+                fontSize = 12,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                onClick = { downloadLogs() },
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp, end = 16.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             // iOS .mini buttons (moon's 2026-11-28): same 12sp + compact
             // padding as the Library Select/Filters pills — about 30dp
             // tall instead of the old ~46dp big buttons.
@@ -160,6 +234,8 @@ fun LogsScreen(onBack: () -> Unit) {
                     )
                 }
             } else {
+                // Long-press to select and copy individual log lines.
+                SelectionContainer {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -192,6 +268,7 @@ fun LogsScreen(onBack: () -> Unit) {
                             )
                         }
                     }
+                }
                 }
             }
 

@@ -189,23 +189,43 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
      * to its end continues into the next part from byte 0.
      */
     fun downloadedAheadFraction(playheadMs: Long, durationMs: Long): Float? {
+        // Snapshot every field first: close() runs on Media3's loading
+        // thread and clears these while the player ticker calls us from
+        // main. Reading the live fields after only checking windows could
+        // see partStarts already emptied and crash with index 0 on a
+        // zero-length array (moon's crash 2026-12-09).
         val ws = windows
-        if (ws.isEmpty()) return null
+        val partsSnapshot = parts
+        val startsSnapshot = partStarts
         val size = fileSize
+        val zipOffsetSnapshot = zipOffset
+        if (ws.isEmpty() || partsSnapshot.isEmpty() || startsSnapshot.isEmpty()) {
+            return null
+        }
+        if (ws.size != partsSnapshot.size || startsSnapshot.size != partsSnapshot.size) {
+            return null
+        }
         if (size <= 0L || durationMs <= 0L) return null
         val playheadByte = (playheadMs.toDouble() / durationMs * size)
             .toLong().coerceIn(0L, size)
         // Positions are virtual (video) coordinates; the windows live in
         // real (joined archive) coordinates, shifted by the zip offset.
-        val joinedTotal = partStarts.last() + parts.last().size
-        val realPlayhead = (playheadByte + zipOffset).coerceIn(0L, joinedTotal - 1)
-        var idx = partIndexFor(realPlayhead)
-        var localFrom = realPlayhead - partStarts[idx]
+        val joinedTotal = startsSnapshot.last() + partsSnapshot.last().size
+        if (joinedTotal <= 0L) return null
+        val realPlayhead = (playheadByte + zipOffsetSnapshot)
+            .coerceIn(0L, joinedTotal - 1)
+        var idx = 0
+        while (idx < startsSnapshot.size - 1 &&
+            realPlayhead >= startsSnapshot[idx + 1]
+        ) {
+            idx++
+        }
+        var localFrom = realPlayhead - startsSnapshot[idx]
         var virtualEnd = playheadByte
         while (idx < ws.size) {
             val runEnd = ws[idx].downloadedAheadBytes(localFrom)
-            virtualEnd = partStarts[idx] + runEnd - zipOffset
-            if (runEnd < parts[idx].size) break
+            virtualEnd = startsSnapshot[idx] + runEnd - zipOffsetSnapshot
+            if (runEnd < partsSnapshot[idx].size) break
             idx++
             localFrom = 0L
         }

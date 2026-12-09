@@ -90,8 +90,18 @@ object AppLog {
         Watchdog.start()
     }
 
+    private fun escapeMessage(message: String): String =
+        message.replace("\\", "\\\\")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+
+    private fun unescapeMessage(message: String): String =
+        message.replace("\\r", "\r")
+            .replace("\\n", "\n")
+            .replace("\\\\", "\\")
+
     private fun formatLine(line: LogLine): String =
-        "${line.id}|${line.time}|${line.level}|${line.tag}|${line.message}"
+        "${line.id}|${line.time}|${line.level}|${line.tag}|${escapeMessage(line.message)}"
 
     private fun parseLine(raw: String): LogLine? {
         val parts = raw.split("|", limit = 5)
@@ -99,7 +109,43 @@ object AppLog {
         val id = parts[0].toLongOrNull() ?: return null
         // Keep ids unique across restarts.
         nextId.updateAndGet { cur -> maxOf(cur, id) }
-        return LogLine(id, parts[1], parts[3], parts[2], parts[4])
+        return LogLine(id, parts[1], parts[3], parts[2], unescapeMessage(parts[4]))
+    }
+
+    /**
+     * Human-readable log text for download/share. Reads the full disk
+     * mirror (up to 5000 lines after rotation), then appends any newer
+     * in-memory lines whose async file write has not landed yet.
+     */
+    fun exportText(fallbackLines: List<LogLine>): String {
+        val out = mutableListOf<String>()
+        var maxDiskId = Long.MIN_VALUE
+        val file = logFile
+        if (file != null) {
+            synchronized(fileLock) {
+                try {
+                    if (file.exists()) {
+                        file.readLines().forEach { raw ->
+                            val parsed = parseLine(raw)
+                            if (parsed != null) {
+                                maxDiskId = maxOf(maxDiskId, parsed.id)
+                                out.add(
+                                    "${parsed.time} [${parsed.tag}] ${parsed.message}"
+                                )
+                            } else if (raw.isNotBlank()) {
+                                // Old crash traces were written as raw
+                                // multiline text; keep those lines too.
+                                out.add(raw)
+                            }
+                        }
+                    }
+                } catch (e: Exception) { /* fall back to memory below */ }
+            }
+        }
+        fallbackLines
+            .filter { it.id > maxDiskId }
+            .forEach { out.add("${it.time} [${it.tag}] ${it.message}") }
+        return out.joinToString("\n")
     }
 
     private fun appendToFile(line: LogLine) {

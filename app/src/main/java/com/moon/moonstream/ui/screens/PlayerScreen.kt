@@ -1004,7 +1004,7 @@ fun PlayerScreen(
         } else {
             val override = player.trackSelectionParameters.overrides[selGroup.mediaTrackGroup]
             val idx = try {
-                override?.trackIndices?.get(0) ?: 0
+                override?.trackIndices?.firstOrNull() ?: 0
             } catch (e: Exception) {
                 0
             }
@@ -1059,7 +1059,7 @@ fun PlayerScreen(
         val selGroup = snap.groups.find { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
         val format = selGroup?.let { g ->
             val override = player.trackSelectionParameters.overrides[g.mediaTrackGroup]
-            val idx = try { override?.trackIndices?.get(0) ?: 0 } catch (e: Exception) { 0 }
+            val idx = try { override?.trackIndices?.firstOrNull() ?: 0 } catch (e: Exception) { 0 }
             try { g.getTrackFormat(idx) } catch (e: Exception) { null }
         }
         val subIdx = format?.id?.removePrefix("sub_")?.toIntOrNull()
