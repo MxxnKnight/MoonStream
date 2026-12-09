@@ -20,6 +20,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
@@ -56,9 +57,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -3041,71 +3046,21 @@ fun PlayerScreen(
                 scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(300)),
         ) {
-            seekFeedback?.let { (forward, secs) ->
+            seekFeedback?.let { (forward, _) ->
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val centerX = maxWidth * if (forward) 0.78f else 0.22f
                     val centerY = maxHeight / 2
-                    val diameter = maxWidth * 0.36f
-                    // Big seek circle centred on the seek button, clipped
-                    // so only the outer half shows: right half for forward,
-                    // left half for back. It expands outward and fades.
+                    // YouTube-style custom chevrons only: no disc, no ring,
+                    // and no +10 text. Extra taps restart the animation.
                     key(seekRippleKey) {
-                        val rippleProgress = remember { Animatable(0f) }
-                        LaunchedEffect(Unit) {
-                            rippleProgress.animateTo(
-                                1f,
-                                tween(durationMillis = 500, easing = FastOutSlowInEasing),
-                            )
-                        }
-                        val rippleScale = 0.30f + rippleProgress.value * 0.70f
-                        val rippleAlpha = 0.16f * (1f - rippleProgress.value)
-                        val rippleRingAlpha = 0.55f * (1f - rippleProgress.value)
-                        Box(
+                        AnimatedSeekChevrons(
+                            forward = forward,
                             modifier = Modifier
-                                .offset(
-                                    x = if (forward) centerX else centerX - diameter / 2,
-                                    y = centerY - diameter / 2,
-                                )
-                                .width(diameter / 2)
-                                .height(diameter)
-                                .clip(RectangleShape),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .offset(x = if (forward) -diameter / 2 else 0.dp)
-                                    .size(diameter)
-                                    .graphicsLayer {
-                                        scaleX = rippleScale
-                                        scaleY = rippleScale
-                                    }
-                                    .background(
-                                        Color.White.copy(alpha = rippleAlpha),
-                                        CircleShape,
-                                    )
-                                    .border(
-                                        3.dp,
-                                        Color.White.copy(alpha = rippleRingAlpha),
-                                        CircleShape,
-                                    ),
-                            )
-                        }
+                                .offset(x = centerX - 36.dp, y = centerY - 24.dp)
+                                .width(72.dp)
+                                .height(48.dp),
+                        )
                     }
-                    Icon(
-                        imageVector = if (forward) {
-                            Icons.Filled.FastForward
-                        } else {
-                            Icons.Filled.FastRewind
-                        },
-                        contentDescription = if (forward) {
-                            "Forward ${secs}s"
-                        } else {
-                            "Back ${secs}s"
-                        },
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier
-                            .offset(x = centerX - 27.dp, y = centerY - 27.dp)
-                            .size(54.dp),
-                    )
                 }
             }
         }
@@ -4229,6 +4184,51 @@ private fun buildMediaItem(video: Uri, subs: List<SubTrack>): MediaItem =
             },
         )
         .build()
+
+/** YouTube-style animated seek chevrons, drawn as custom paths. */
+@Composable
+private fun AnimatedSeekChevrons(
+    forward: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        progress.animateTo(
+            1f,
+            tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        )
+    }
+    Canvas(modifier = modifier) {
+        val dir = if (forward) 1f else -1f
+        val centers = if (forward) {
+            listOf(size.width * 0.35f, size.width * 0.65f)
+        } else {
+            listOf(size.width * 0.65f, size.width * 0.35f)
+        }
+        centers.forEachIndexed { index, baseX ->
+            val peak = 0.30f + index * 0.30f
+            val alpha = (1f - kotlin.math.abs(progress.value - peak) / 0.38f)
+                .coerceIn(0f, 1f) * 0.92f
+            if (alpha <= 0f) return@forEachIndexed
+            val cx = baseX + dir * progress.value * 8.dp.toPx()
+            val cy = size.height / 2f
+            val path = Path().apply {
+                moveTo(cx - dir * 10.dp.toPx(), cy - 16.dp.toPx())
+                lineTo(cx + dir * 10.dp.toPx(), cy)
+                lineTo(cx - dir * 10.dp.toPx(), cy + 16.dp.toPx())
+            }
+            drawPath(
+                path = path,
+                color = Color.White.copy(alpha = alpha),
+                style = Stroke(
+                    width = 6.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+        }
+    }
+}
 
 /** mpvRx-style A-B icon: two overlapping circles with A and B inside. */
 @Composable
