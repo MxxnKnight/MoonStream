@@ -26,6 +26,7 @@ object LanguagePrefs {
     private const val KEY_HOLD_TO_SPEED = "player_hold_to_speed"
     private const val KEY_HOLD_SPEED = "player_hold_speed"
     private const val KEY_PLAYER_BRIGHTNESS = "player_brightness_percent"
+    private const val KEY_SEEKBAR_STYLE = "player_seekbar_style"
 
     fun subtitleFirst(context: Context): String =
         SettingsPrefs.getString(context, KEY_SUB_FIRST, "Mal")
@@ -84,6 +85,13 @@ object LanguagePrefs {
             KEY_PLAYER_BRIGHTNESS,
             (brightness.coerceIn(0f, 1f) * 100f).toInt(),
         )
+
+    /** Seekbar style: 0 Moon, 1 iOS, 2 Material, 3 Slim, 4 Segmented. */
+    fun seekbarStyle(context: Context): Int =
+        SettingsPrefs.getInt(context, KEY_SEEKBAR_STYLE, 0).coerceIn(0, 4)
+
+    fun setSeekbarStyle(context: Context, style: Int) =
+        SettingsPrefs.setInt(context, KEY_SEEKBAR_STYLE, style.coerceIn(0, 4))
 
     /** ISO-639-2 code Media3 understands, or null for "no preference". */
     private val ISO = mapOf(

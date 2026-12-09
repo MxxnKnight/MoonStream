@@ -611,6 +611,7 @@ fun PlayerScreen(
     // speed is 2x/3x/4x/5x from Settings → In-app player.
     val holdToSpeed = remember { LanguagePrefs.holdToSpeed(context) }
     val holdSpeed = remember { LanguagePrefs.holdSpeed(context) }
+    val seekbarStyle = remember { LanguagePrefs.seekbarStyle(context) }
     // Per-entry remembered language (moon's pick 2026-11-10): the track
     // language picked once for this entry wins over the global Settings
     // choice on every later episode.
@@ -2668,14 +2669,14 @@ fun PlayerScreen(
                         },
                     enabled = !showTrimPanel && !subsPanelMounted,
                 )
-                // Big play/pause: 76dp circle, no border (mpvex-style).
+                // Play/pause matches the seek buttons: 52dp circle.
                 Surface(
                     onClick = { if (isPlaying) player.pause() else player.play() },
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.14f),
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .size(76.dp)
+                        .size(52.dp)
                         .playerPressScale(),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -2683,7 +2684,7 @@ fun PlayerScreen(
                             if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(32.dp),
                         )
                     }
                 }
@@ -2909,6 +2910,7 @@ fun PlayerScreen(
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth(),
+                                style = seekbarStyle,
                                 trimStartMs = trimStartMs,
                                 trimEndMs = trimEndMs,
                                 segments = skipSegments,
@@ -4454,6 +4456,7 @@ private fun MoonSeekBar(
     onSeek: (Long) -> Unit,
     onScrubChange: (Long?) -> Unit,
     modifier: Modifier = Modifier,
+    style: Int = 0,
     /** Trimmer selection (moon's pick 2026-11-10): the chosen clip range,
      * drawn as an Accent band so the cut is visible on the bar. */
     trimStartMs: Long? = null,
@@ -4465,7 +4468,13 @@ private fun MoonSeekBar(
     var isScrubbing by remember { mutableStateOf(false) }
     var scrubMs by remember { mutableStateOf<Long?>(null) }
     val barHeight by animateDpAsState(
-        targetValue = if (isScrubbing) 10.dp else 4.dp,
+        targetValue = when (style) {
+            1 -> if (isScrubbing) 12.dp else 8.dp
+            2 -> if (isScrubbing) 10.dp else 6.dp
+            3 -> if (isScrubbing) 6.dp else 2.dp
+            4 -> if (isScrubbing) 10.dp else 7.dp
+            else -> if (isScrubbing) 10.dp else 4.dp
+        },
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -4495,6 +4504,13 @@ private fun MoonSeekBar(
     val displayFrac = if (isScrubbing && scrubMs != null && durationMs > 0L) {
         (scrubMs!!.toFloat() / durationMs).coerceIn(0f, 1f)
     } else fillAnim.value
+    val playedColor = when (style) {
+        1, 3 -> Color.White
+        else -> MsColors.Accent
+    }
+    val bufferColor = Color.White.copy(alpha = if (style == 1) 0.45f else 0.62f)
+    val trackColor = Color.White.copy(alpha = if (style == 1) 0.28f else 0.20f)
+    val barShape = if (style == 2) RoundedCornerShape(2.dp) else RoundedCornerShape(50)
     BoxWithConstraints(
         modifier = modifier
             .height(24.dp)
@@ -4538,35 +4554,61 @@ private fun MoonSeekBar(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Base track (remaining).
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(barHeight)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.20f)),
-        )
-        // Buffer fill, from the start to the downloaded-ahead point.
-        if (bufferFrac > 0f) {
+        if (style == 4) {
+            // Segmented style: dashed blocks instead of a continuous bar.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(48) { index ->
+                    val centerFrac = (index + 0.5f) / 48f
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(barHeight)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                when {
+                                    centerFrac <= displayFrac -> playedColor
+                                    centerFrac <= bufferFrac -> bufferColor
+                                    else -> trackColor
+                                },
+                            ),
+                    )
+                }
+            }
+        } else {
+            // Base track (remaining).
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(bufferFrac.coerceIn(0f, 1f))
+                    .fillMaxWidth()
                     .height(barHeight)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.62f)),
+                    .clip(barShape)
+                    .background(trackColor),
             )
-        }
-        // Played fill (follows the scrub preview while dragging).
-        if (displayFrac > 0f) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .fillMaxWidth(displayFrac)
-                    .height(barHeight)
-                    .clip(RoundedCornerShape(50))
-                    .background(MsColors.Accent),
-            )
+            // Buffer fill, from the start to the downloaded-ahead point.
+            if (bufferFrac > 0f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(bufferFrac.coerceIn(0f, 1f))
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(bufferColor),
+                )
+            }
+            // Played fill (follows the scrub preview while dragging).
+            if (displayFrac > 0f) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(displayFrac)
+                        .height(barHeight)
+                        .clip(barShape)
+                        .background(playedColor),
+                )
+            }
         }
         // Segment markers (2026-11-14 redesign): drawn above the played
         // fill so they stay visible even after the segment has played.
@@ -4609,6 +4651,31 @@ private fun MoonSeekBar(
                         .border(1.dp, Color.White.copy(alpha = 0.5f), RoundedCornerShape(50)),
                 )
             }
+        }
+        // Thumb for iOS / Material styles.
+        if (style == 1 || style == 2) {
+            val thumbSize = when {
+                style == 1 && isScrubbing -> 20.dp
+                style == 1 -> 16.dp
+                isScrubbing -> 16.dp
+                else -> 14.dp
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset {
+                        val x = displayFrac * constraints.maxWidth - thumbSize.toPx() / 2
+                        IntOffset(x.roundToInt(), 0)
+                    }
+                    .size(thumbSize)
+                    .clip(CircleShape)
+                    .background(if (style == 1) Color.White else MsColors.Accent)
+                    .border(
+                        1.dp,
+                        Color.Black.copy(alpha = 0.25f),
+                        CircleShape,
+                    ),
+            )
         }
         // Scrub bubble (2026-11-14 redesign): target time above the thumb,
         // with the segment name when the finger is inside one.

@@ -179,6 +179,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
     var dtCenterPause by remember { mutableStateOf(LanguagePrefs.doubleTapCenterPause(context)) }
     var holdToSpeed by remember { mutableStateOf(LanguagePrefs.holdToSpeed(context)) }
     var holdSpeed by remember { mutableStateOf(LanguagePrefs.holdSpeed(context)) }
+    var seekbarStyle by remember { mutableStateOf(LanguagePrefs.seekbarStyle(context)) }
 
     // --- Appearance state ---
     // (Duplicate protection removed 2026-11-18 — never wired; moon's audit.)
@@ -1045,6 +1046,26 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                         LanguagePrefs.setHoldSpeed(context, holdSpeed)
                     },
                 )
+            }
+            SettingBlock(
+                title = "Seekbar",
+                info = "Tap a preview to use that seekbar in the player.",
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Moon", "iOS", "Material", "Slim", "Segmented")
+                        .forEachIndexed { style, name ->
+                            SeekbarStylePreview(
+                                style = style,
+                                name = name,
+                                selected = seekbarStyle == style,
+                                onClick = {
+                                    seekbarStyle = style
+                                    LanguagePrefs.setSeekbarStyle(context, style)
+                                    MsToast.show("Seekbar: $name")
+                                },
+                            )
+                        }
+                }
             }
             SettingBlock(
                 title = "Subtitle language",
@@ -1994,6 +2015,130 @@ private fun AccountDetailRow(label: String, value: String) {
             fontWeight = FontWeight.Medium,
             color = MsColors.TextPrimary,
         )
+    }
+}
+
+/** Selectable seekbar preview. Non-selected previews are grayed out. */
+@Composable
+private fun SeekbarStylePreview(
+    style: Int,
+    name: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val played = when {
+        !selected -> Color(0xFF6E6E73)
+        style == 1 || style == 3 -> Color.White
+        else -> MsColors.Accent
+    }
+    val buffered = if (selected) {
+        Color.White.copy(alpha = 0.55f)
+    } else {
+        Color(0xFF48484A)
+    }
+    val track = if (selected) {
+        Color.White.copy(alpha = 0.22f)
+    } else {
+        Color(0xFF2C2C2E)
+    }
+    val barHeight = when (style) {
+        1 -> 8.dp
+        2 -> 6.dp
+        3 -> 2.dp
+        4 -> 7.dp
+        else -> 4.dp
+    }
+    val shape = if (style == 2) RoundedCornerShape(2.dp) else RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF1C1C1E))
+            .border(
+                width = if (selected) 1.5.dp else 1.dp,
+                color = if (selected) MsColors.Accent else Color(0xFF2C2C2E),
+                shape = RoundedCornerShape(14.dp),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            name,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MsColors.TextPrimary else Color(0xFF6E6E73),
+            modifier = Modifier.width(92.dp),
+        )
+        Box(
+            modifier = Modifier.weight(1f).height(22.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (style == 4) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(36) { index ->
+                        val centerFrac = (index + 0.5f) / 36f
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(barHeight)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    when {
+                                        centerFrac <= 0.45f -> played
+                                        centerFrac <= 0.68f -> buffered
+                                        else -> track
+                                    },
+                                ),
+                        )
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(barHeight)
+                        .clip(shape)
+                        .background(track),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.68f)
+                        .height(barHeight)
+                        .clip(shape)
+                        .background(buffered),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .fillMaxWidth(0.45f)
+                        .height(barHeight)
+                        .clip(shape)
+                        .background(played),
+                )
+                if (style == 1 || style == 2) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth(0.45f)
+                            .height(22.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(if (style == 1) 16.dp else 14.dp)
+                                .clip(CircleShape)
+                                .background(played),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
