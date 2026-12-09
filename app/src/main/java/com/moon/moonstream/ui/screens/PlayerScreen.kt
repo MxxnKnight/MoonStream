@@ -23,6 +23,7 @@ import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -86,6 +87,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.SeekParameters
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
@@ -819,6 +821,87 @@ fun PlayerScreen(
                 } catch (e: Exception) { /* never break playback */ }
                 pv.requestLayout()
             }
+        }
+    }
+
+    // A-B loop (moon's mpvRx pick 2026-12-09): collapsed button expands
+    // to A / clear / B. Setting both points repeats that range.
+    var abExpanded by remember { mutableStateOf(false) }
+    var abStartMs by remember { mutableStateOf<Long?>(null) }
+    var abEndMs by remember { mutableStateOf<Long?>(null) }
+
+    fun setAbStart() {
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val end = abEndMs
+        if (end != null && pos >= end) {
+            MsToast.show("A must be before B")
+            return
+        }
+        abStartMs = pos
+        if (end != null) {
+            player.seekTo(pos)
+            player.play()
+            MsToast.show("A-B loop on")
+        } else {
+            MsToast.show("A set")
+        }
+    }
+
+    fun setAbEnd() {
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        val start = abStartMs
+        if (start != null && pos <= start) {
+            MsToast.show("B must be after A")
+            return
+        }
+        abEndMs = pos
+        if (start != null) {
+            player.seekTo(start)
+            player.play()
+            MsToast.show("A-B loop on")
+        } else {
+            MsToast.show("B set")
+        }
+    }
+
+    fun clearAbLoop() {
+        abStartMs = null
+        abEndMs = null
+        abExpanded = false
+    }
+
+    // Screenshot frame stepping (moon's mpvRx pick 2026-12-09): expanded
+    // camera pill has previous-frame / capture / next-frame controls.
+    var screenshotExpanded by remember { mutableStateOf(false) }
+    var frameStepTargetMs by remember { mutableStateOf<Long?>(null) }
+
+    fun stepFrame(direction: Int) {
+        player.pause()
+        val fps = player.videoFormat?.frameRate ?: 0f
+        val stepMs = if (fps > 0f) {
+            (1000f / fps).roundToLong().coerceAtLeast(1L)
+        } else {
+            42L
+        }
+        val current = player.currentPosition.coerceAtLeast(0L)
+        val base = frameStepTargetMs
+            ?.takeIf { kotlin.math.abs(it - current) < 1000L }
+            ?: current
+        val dur = player.duration.coerceAtLeast(0L)
+        val target = (base + stepMs * direction).coerceIn(0L, dur)
+        frameStepTargetMs = target
+        player.setSeekParameters(SeekParameters.EXACT)
+        player.seekTo(target)
+    }
+
+    fun toggleScreenshotExpanded() {
+        screenshotExpanded = !screenshotExpanded
+        if (screenshotExpanded) {
+            player.pause()
+            frameStepTargetMs = player.currentPosition.coerceAtLeast(0L)
+        } else {
+            frameStepTargetMs = null
+            player.setSeekParameters(SeekParameters.DEFAULT)
         }
     }
 
@@ -1920,9 +2003,12 @@ fun PlayerScreen(
     // Auto-hide controls after 3s. Skipped while the trim panel is open
     // (moon's bug 2026-11-10: the trimmer vanished after a few seconds
     // like the normal UI — while trimming, the panel must stay put).
-    LaunchedEffect(controlsVisible, isPlaying, showTrimPanel, sheet) {
+    LaunchedEffect(
+        controlsVisible, isPlaying, showTrimPanel, sheet,
+        abExpanded, screenshotExpanded,
+    ) {
         if (controlsVisible && isPlaying && !controlsLocked && !showTrimPanel &&
-            sheet != PlayerSheet.SUBS
+            sheet != PlayerSheet.SUBS && !abExpanded && !screenshotExpanded
         ) {
             delay(3000)
             controlsVisible = false
@@ -1934,6 +2020,19 @@ fun PlayerScreen(
     // rotation or a transient swipe left the shade/bars showing.
     LaunchedEffect(isPlaying, controlsVisible) {
         if (isPlaying) hideSystemBars()
+    }
+
+    // A-B loop: once both points are set, jump back to A at B.
+    LaunchedEffect(abStartMs, abEndMs) {
+        val start = abStartMs ?: return@LaunchedEffect
+        val end = abEndMs ?: return@LaunchedEffect
+        if (end <= start) return@LaunchedEffect
+        while (true) {
+            delay(100)
+            if (player.isPlaying && player.currentPosition >= end) {
+                player.seekTo(start)
+            }
+        }
     }
 
     // Trim loop preview (moon's pick 2026-11-10): while armed, the marked
@@ -2227,8 +2326,13 @@ fun PlayerScreen(
                         awaitFirstDown()
                     }
                     if (secondDown == null) {
-                        // Lone tap: toggle the controls.
-                        controlsVisible = !controlsVisible
+                        if (abExpanded || screenshotExpanded) {
+                            abExpanded = false
+                            if (screenshotExpanded) toggleScreenshotExpanded()
+                        } else {
+                            // Lone tap: toggle the controls.
+                            controlsVisible = !controlsVisible
+                        }
                         return@awaitEachGesture
                     }
                     val secondUp = waitForUpOrCancellation()
@@ -2508,12 +2612,6 @@ fun PlayerScreen(
                         )
                     }
                     PlayerIconButton(
-                        icon = Icons.Filled.PhotoCamera,
-                        contentDescription = "Screenshot",
-                        onClick = { takeScreenshot() },
-                        enabled = !showTrimPanel && !subsPanelMounted,
-                    )
-                    PlayerIconButton(
                         icon = Icons.Filled.ContentCut,
                         contentDescription = "Trim clip",
                         onClick = {
@@ -2645,6 +2743,38 @@ fun PlayerScreen(
                             onClick = { openTrackSheet(PlayerSheet.AUDIO) },
                             enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
                         )
+                        PlayerExpandablePill {
+                            if (!abExpanded) {
+                                PlayerPillSegment(
+                                    text = "A-B",
+                                    contentDescription = "A-B loop",
+                                    active = abStartMs != null && abEndMs != null,
+                                    enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
+                                    onClick = { abExpanded = true },
+                                )
+                            } else {
+                                PlayerPillSegment(
+                                    text = "A",
+                                    contentDescription = "Set loop start",
+                                    active = abStartMs != null,
+                                    enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
+                                    onClick = { setAbStart() },
+                                )
+                                PlayerPillSegment(
+                                    icon = Icons.Filled.Close,
+                                    contentDescription = "Clear A-B loop",
+                                    enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
+                                    onClick = { clearAbLoop() },
+                                )
+                                PlayerPillSegment(
+                                    text = "B",
+                                    contentDescription = "Set loop end",
+                                    active = abEndMs != null,
+                                    enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
+                                    onClick = { setAbEnd() },
+                                )
+                            }
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -2657,6 +2787,35 @@ fun PlayerScreen(
                                 onClick = { switchEpisode(nextFile) },
                                 enabled = !showTrimPanel && !subsPanelMounted,
                             )
+                        }
+                        PlayerExpandablePill {
+                            if (!screenshotExpanded) {
+                                PlayerPillSegment(
+                                    icon = Icons.Filled.PhotoCamera,
+                                    contentDescription = "Screenshot frame controls",
+                                    enabled = !showTrimPanel && !subsPanelMounted,
+                                    onClick = { toggleScreenshotExpanded() },
+                                )
+                            } else {
+                                PlayerPillSegment(
+                                    icon = Icons.Filled.SkipPrevious,
+                                    contentDescription = "Previous frame",
+                                    enabled = !showTrimPanel && !subsPanelMounted,
+                                    onClick = { stepFrame(-1) },
+                                )
+                                PlayerPillSegment(
+                                    icon = Icons.Filled.PhotoCamera,
+                                    contentDescription = "Take screenshot",
+                                    enabled = !showTrimPanel && !subsPanelMounted,
+                                    onClick = { takeScreenshot() },
+                                )
+                                PlayerPillSegment(
+                                    icon = Icons.Filled.SkipNext,
+                                    contentDescription = "Next frame",
+                                    enabled = !showTrimPanel && !subsPanelMounted,
+                                    onClick = { stepFrame(1) },
+                                )
+                            }
                         }
                         // Aspect button shows the current mode as its label
                         // (mpvex-style stateful button).
@@ -4010,6 +4169,61 @@ private fun buildMediaItem(video: Uri, subs: List<SubTrack>): MediaItem =
             },
         )
         .build()
+
+/** One segment inside an expanded player pill (A-B loop / screenshot). */
+@Composable
+private fun PlayerPillSegment(
+    text: String? = null,
+    icon: ImageVector? = null,
+    contentDescription: String,
+    active: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = Color.Transparent,
+        modifier = Modifier.size(45.dp).playerPressScale(),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            if (icon != null) {
+                Icon(
+                    icon,
+                    contentDescription = contentDescription,
+                    tint = if (active) MsColors.Accent
+                        else Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Text(
+                    text = text.orEmpty(),
+                    color = if (active) MsColors.Accent
+                        else Color.White.copy(alpha = if (enabled) 1f else 0.35f),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/** Expandable translucent pill used by A-B loop and screenshot controls. */
+@Composable
+private fun PlayerExpandablePill(
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.White.copy(alpha = 0.12f),
+        modifier = Modifier.height(45.dp).animateContentSize(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            content()
+        }
+    }
+}
 
 /**
  * mpvex-style player button: 45dp circle, subtle white background +
