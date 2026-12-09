@@ -117,6 +117,11 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
 
     val allItems by com.moon.moonstream.index.db.LibraryCache.items(context).collectAsState()
+    val seasonCountRows by db.mediaDao().observeSeasonCounts()
+        .collectAsState(initial = emptyList())
+    val seasonCounts = remember(seasonCountRows) {
+        seasonCountRows.associate { it.mediaId to it.seasons }
+    }
 
     var query by remember { mutableStateOf("") }
     var segment by remember { mutableStateOf(AppUiState.restoreScroll("library_tab")) }
@@ -507,6 +512,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                         val isSelected = selectedIds.contains(item.id)
                         PosterCell(
                             item = item,
+                            seasonCount = seasonCounts[item.id] ?: 0,
                             selectMode = selectMode,
                             isSelected = isSelected,
                             isMergeSource = mergeSources.contains(item.id),
@@ -650,6 +656,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
 @Composable
 private fun PosterCell(
     item: MediaItemEntity,
+    seasonCount: Int = 0,
     selectMode: Boolean,
     isSelected: Boolean,
     /** Red outline = marked as merge source, will be deleted (moon's 2026-11-04). */
@@ -729,7 +736,11 @@ private fun PosterCell(
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        "${item.episodeCount} EPS",
+                        if (seasonCount > 0) {
+                            "${seasonCount}S • ${item.episodeCount} EPS"
+                        } else {
+                            "${item.episodeCount} EPS"
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = Color.White,

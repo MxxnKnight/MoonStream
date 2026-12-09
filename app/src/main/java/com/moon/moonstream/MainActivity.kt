@@ -268,6 +268,10 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         }
     }
     val backStack = remember { mutableStateListOf<AppScreen>(AppScreen.Splash) }
+    // Saved stack per tab, so switching away and back restores where that
+    // tab was left (e.g. Library -> opened Detail -> Settings -> Library
+    // returns to the Detail, not the library list).
+    val tabStacks = remember { mutableMapOf<AppScreen, List<AppScreen>>() }
     val current = backStack.last()
     // Slide direction for the next screen switch (+1 = new screen comes
     // from the right, -1 = from the left, 0 = plain fade). Set by go /
@@ -349,8 +353,17 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             toIdx > fromIdx -> 1
             else -> -1
         }
+        if (fromIdx >= 0 && selectedTab != screen) {
+            tabStacks[selectedTab] = backStack.toList()
+        }
         backStack.clear()
-        backStack.add(screen)
+        if (selectedTab == screen) {
+            // Tapping the current tab again returns to its root.
+            tabStacks.remove(screen)
+            backStack.add(screen)
+        } else {
+            backStack.addAll(tabStacks[screen] ?: listOf(screen))
+        }
     }
 
     // Open the player behind a blackout (moon's 2026-11-15): fade to

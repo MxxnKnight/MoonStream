@@ -11,6 +11,15 @@ interface MediaDao {
     @Query("SELECT * FROM media_items ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<MediaItemEntity>>
 
+    /** Distinct seasons present per entry, for Library poster badges. */
+    @Query(
+        """SELECT mediaId, COUNT(DISTINCT season) AS seasons
+           FROM stream_files
+           WHERE mediaId IS NOT NULL AND season IS NOT NULL
+           GROUP BY mediaId""",
+    )
+    fun observeSeasonCounts(): Flow<List<SeasonCount>>
+
     /** Update IMDb ID for an existing entry (moon's 2026-11-05: manual link should save IDs). */
     @Query("UPDATE media_items SET imdbId = :imdbId WHERE id = :mediaId")
     suspend fun updateImdbId(mediaId: Long, imdbId: String)

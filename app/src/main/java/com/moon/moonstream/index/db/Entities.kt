@@ -211,6 +211,12 @@ data class SubtitleFileEntity(
     val editDate: Long = 0,
 )
 
+/** Distinct season count for one library entry, for poster badges. */
+data class SeasonCount(
+    val mediaId: Long,
+    val seasons: Int,
+)
+
 /** "X Movies · Y Shows · Z Episodes" breakdown for one channel. */
 data class ChannelBreakdown(
     val movies: Int,
