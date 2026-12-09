@@ -50,7 +50,14 @@ object AppLog {
     val lines = mutableStateListOf<LogLine>()
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val nextId = java.util.concurrent.atomic.AtomicLong(0)
+    // Session-unique id base: init seeds old lines asynchronously, while
+    // new launch lines are already being added. Starting every process
+    // at 0 made those new ids collide with seeded ids, and LogsScreen's
+    // LazyColumn crashed on duplicate keys when opened.
+    private val nextId = java.util.concurrent.atomic.AtomicLong(
+        System.currentTimeMillis() * 10_000L +
+            java.util.concurrent.ThreadLocalRandom.current().nextInt(10_000),
+    )
     private val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.US)
     private val io = Executors.newSingleThreadExecutor()
     @Volatile private var logFile: File? = null

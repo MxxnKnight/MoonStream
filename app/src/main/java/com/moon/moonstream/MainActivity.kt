@@ -356,6 +356,15 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         if (fromIdx >= 0 && selectedTab != screen) {
             tabStacks[selectedTab] = backStack.toList()
         }
+        val targetStack = tabStacks[screen]
+        if (selectedTab != screen && targetStack != null &&
+            targetStack.lastOrNull() != screen
+        ) {
+            // Returning to a preserved opened entry: fade only. Sliding
+            // keeps the heavy Detail screen and outgoing screen composed
+            // together for the whole transition, which lagged on return.
+            slideDir = 0
+        }
         backStack.clear()
         if (selectedTab == screen) {
             // Tapping the current tab again returns to its root.

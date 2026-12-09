@@ -86,6 +86,7 @@ import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.index.db.resolvePick
 import com.moon.moonstream.index.db.StreamFileEntity
 import com.moon.moonstream.index.db.SubtitleFileEntity
+import com.moon.moonstream.index.db.WatchProgressEntity
 import com.moon.moonstream.index.db.UnmatchedFileEntity
 import com.moon.moonstream.index.match.MetadataMatcher
 import com.moon.moonstream.index.parse.FilenameParser
@@ -118,6 +119,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/** Last Detail data, so returning from another tab paints instantly. */
+private object DetailReturnCache {
+    var mediaId: Long = 0L
+    var media: MediaItemEntity? = null
+    var files: List<StreamFileEntity> = emptyList()
+    var subtitles: List<SubtitleFileEntity> = emptyList()
+    var watchList: List<WatchProgressEntity> = emptyList()
+}
+
 /**
  * Title detail on REAL data (v0.7.0).
  *
@@ -145,9 +155,13 @@ fun DetailScreen(
     val db = remember { MsDatabase.get(context) }
     val scope = rememberCoroutineScope()
 
-    val media by db.mediaDao().observeById(mediaId).collectAsState(initial = null)
-    val files by db.streamDao().observeByMedia(mediaId).collectAsState(initial = emptyList())
-    val subtitles by db.subtitleDao().observeByMedia(mediaId).collectAsState(initial = emptyList())
+    val cached = DetailReturnCache.takeIf { it.mediaId == mediaId }
+    val media by db.mediaDao().observeById(mediaId)
+        .collectAsState(initial = cached?.media)
+    val files by db.streamDao().observeByMedia(mediaId)
+        .collectAsState(initial = cached?.files ?: emptyList())
+    val subtitles by db.subtitleDao().observeByMedia(mediaId)
+        .collectAsState(initial = cached?.subtitles ?: emptyList())
     val channelId = media?.channelId
     // All unlinked subtitles, every channel (moon's 2026-11-22): the
     // list used to be scoped to this entry's channel, so an entry whose
@@ -162,7 +176,17 @@ fun DetailScreen(
         else unlinkedSubs.filter { matchesName(it.fileName, unlinkedQuery) }
     }
     // "watched X ago" per file (moon's design 2026-11-02) — newest entry wins.
-    val watchList by db.watchProgressDao().observeByMedia(mediaId).collectAsState(initial = emptyList())
+    val watchList by db.watchProgressDao().observeByMedia(mediaId)
+        .collectAsState(initial = cached?.watchList ?: emptyList())
+    LaunchedEffect(media, files, subtitles, watchList) {
+        if (media != null) {
+            DetailReturnCache.mediaId = mediaId
+            DetailReturnCache.media = media
+            DetailReturnCache.files = files
+            DetailReturnCache.subtitles = subtitles
+            DetailReturnCache.watchList = watchList
+        }
+    }
     val watchedAt = remember(watchList) {
         watchList.groupBy { it.streamFileId }.mapValues { (_, rows) -> rows.maxOf { it.playedAt } }
     }

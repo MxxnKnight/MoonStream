@@ -70,7 +70,11 @@ fun LogsScreen(onBack: () -> Unit) {
     // SNAPSHOT (moon's bug 2026-11-05): AppLog.lines is a live ring buffer.
     // Observing it directly caused black screen on swipe-up (evicted items
     // invalidated LazyColumn scroll state). We snapshot on open; Refresh button updates.
-    var snapshot by remember { mutableStateOf(com.moon.moonstream.util.AppLog.lines.toList()) }
+    var snapshot by remember {
+        mutableStateOf(
+            com.moon.moonstream.util.AppLog.lines.toList().distinctBy { it.id },
+        )
+    }
     val lines = snapshot
     val listState = rememberLazyListState()
     var initialScrollDone by remember { mutableStateOf(false) }
@@ -87,7 +91,7 @@ fun LogsScreen(onBack: () -> Unit) {
     }
 
     fun refresh() {
-        snapshot = com.moon.moonstream.util.AppLog.lines.toList()
+        snapshot = com.moon.moonstream.util.AppLog.lines.toList().distinctBy { it.id }
     }
 
     var downloading by remember { mutableStateOf(false) }
