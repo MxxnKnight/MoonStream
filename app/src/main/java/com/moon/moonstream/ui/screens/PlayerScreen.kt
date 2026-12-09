@@ -112,6 +112,7 @@ import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsSlider
 import com.moon.moonstream.ui.components.MsToast
+import com.moon.moonstream.ui.player.LocalSubUri
 import com.moon.moonstream.ui.player.MsDataSourceFactory
 import com.moon.moonstream.ui.player.PlayerUrls
 import com.moon.moonstream.ui.player.SubDelayPrefs
@@ -627,43 +628,93 @@ fun PlayerScreen(
     }
 
     // Subtitle file loaded from the phone (moon's pick 2026-11-10): a
-    // .srt/.ass/.vtt picked with the system file picker. It joins the
-    // media item's subtitle list (first, so Media3 picks it when its
-    // language matches the preference). The subtitle delay does NOT shift
-    // it — the delay only works on the Telegram/server subtitle sources.
+    // .srt/.ass/.vtt picked with the system file picker. It is copied into
+    // the app cache before joining the media item, so a bad provider URI
+    // or unreadable file fails with a toast instead of taking the player
+    // down during a media-item rebuild. Delay/sync shift SRT/VTT through
+    // LocalSubUri below.
     var externalSub by remember { mutableStateOf<SubTrack?>(null) }
     val subPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val name = contentResolverDisplayName(context, uri)
-            ?: uri.lastPathSegment?.substringAfterLast('/') ?: "subtitle.srt"
-        val ext = name.substringAfterLast('.', "").lowercase()
-        if (ext !in setOf("srt", "ass", "ssa", "vtt", "sub")) {
-            MsToast.show("Not a subtitle file (.srt, .ass, .vtt)")
-            return@rememberLauncherForActivityResult
-        }
         try {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-            )
+            val name = contentResolverDisplayName(context, uri)
+                ?: uri.lastPathSegment?.substringAfterLast('/') ?: "subtitle.srt"
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (ext !in setOf("srt", "ass", "ssa", "vtt", "sub")) {
+                MsToast.show("Not a subtitle file (.srt, .ass, .vtt)")
+                return@rememberLauncherForActivityResult
+            }
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (e: Exception) {
+                // The copy below only needs this session's grant.
+                AppLog.w("PLAYER", "External sub persist permission failed: ${e.message}")
+            }
+            // Language: the preferred subtitle language, so Media3 picks this
+            // file automatically. "und" when nothing is preferred.
+            val lang = entrySubIso ?: chosenSubLang?.let { LanguagePrefs.iso(it) } ?: "und"
+            ioScope.launch(Dispatchers.IO) {
+                try {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Could not open subtitle file")
+                    val bytes = input.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = stream.read(buffer)
+                            if (read == -1) break
+                            if (read > 0) {
+                                out.write(buffer, 0, read)
+                                if (out.size() > LocalSubUri.MAX_BYTES) {
+                                    throw java.io.IOException("Subtitle file is too large")
+                                }
+                            }
+                        }
+                        out.toByteArray()
+                    }
+                    if (bytes.isEmpty()) {
+                        throw java.io.IOException("Subtitle file is empty")
+                    }
+                    val dir = java.io.File(context.cacheDir, "phone-subtitles")
+                    if (!dir.exists()) dir.mkdirs()
+                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                    val file = java.io.File(
+                        dir,
+                        "${System.currentTimeMillis()}-$safeName",
+                    )
+                    file.writeBytes(bytes)
+                    withContext(Dispatchers.Main) {
+                        externalSub = SubTrack(Uri.fromFile(file), name, lang)
+                        AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
+                        MsToast.show(name)
+                    }
+                } catch (e: Exception) {
+                    AppLog.w("PLAYER", "External subtitle load failed: ${e.message}")
+                    withContext(Dispatchers.Main) {
+                        MsToast.show("Couldn't load that subtitle file")
+                    }
+                }
+            }
         } catch (e: Exception) {
-            // Read permission for this session is enough; persist is best-effort.
-            AppLog.w("PLAYER", "External sub persist permission failed: ${e.message}")
+            AppLog.w("PLAYER", "External subtitle picker failed: ${e.message}")
+            MsToast.show("Couldn't load that subtitle file")
         }
-        // Language: the preferred subtitle language, so Media3 picks this
-        // file automatically. "und" when nothing is preferred.
-        val lang = entrySubIso ?: chosenSubLang?.let { LanguagePrefs.iso(it) } ?: "und"
-        externalSub = SubTrack(uri, name, lang)
-        AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
-        MsToast.show(name)
     }
 
     // The media item's subtitle list: a phone-loaded file first (so
     // Media3 picks it when its language matches), then the channel subs.
-    val mediaSubs = remember(subPairs, externalSub) {
-        listOfNotNull(externalSub) + subPairs
+    // The phone file is wrapped in localsub:// so Delay and sync can
+    // shift its SRT/VTT cue times on-device.
+    val mediaSubs = remember(subPairs, externalSub, delayMs) {
+        val phoneSub = externalSub?.let { sub ->
+            sub.copy(uri = LocalSubUri.build(sub.uri, sub.fileName, delayMs))
+        }
+        listOfNotNull(phoneSub) + subPairs
     }
 
     fun episodeLabel(f: StreamFileEntity): String =
@@ -978,10 +1029,12 @@ fun PlayerScreen(
     var subCues by remember { mutableStateOf<List<com.moon.moonstream.ui.player.SubCue>?>(null) }
     var subCuesLoading by remember { mutableStateOf(false) }
 
-    /** The separate subtitle file Media3 selected, if any. Its format id
-     * is "sub_<index>" into mediaSubs. With [strictSelected], an embedded
-     * subtitle track returns null instead of falling back to a separate
-     * file that is not the one playing. */
+    /** The separate subtitle file Media3 selected, if any. Media3 does
+     * not reliably preserve the subtitle configuration id in the track
+     * Format, so fall back to matching the selected track label against
+     * the separate subtitle file names. With [strictSelected], an
+     * embedded subtitle track returns null instead of falling back to a
+     * separate file that is not the one playing. */
     fun activeSubtitleTrack(strictSelected: Boolean = false): SubTrack? {
         val snap = player.currentTracks
         val selGroup = snap.groups.find { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
@@ -992,6 +1045,10 @@ fun PlayerScreen(
         }
         val subIdx = format?.id?.removePrefix("sub_")?.toIntOrNull()
         if (subIdx != null && subIdx in mediaSubs.indices) return mediaSubs[subIdx]
+        val selectedLabel = format?.label?.takeIf { it.isNotBlank() }
+        if (selectedLabel != null) {
+            mediaSubs.firstOrNull { it.fileName == selectedLabel }?.let { return it }
+        }
         if (strictSelected && selGroup != null) return null
         return mediaSubs.firstOrNull()
     }
@@ -1040,8 +1097,10 @@ fun PlayerScreen(
         }
         val ext = active.fileName.substringAfterLast('.', "").lowercase()
         val scheme = active.uri.scheme?.lowercase()
-        if (ext !in setOf("srt", "vtt") || scheme !in setOf("tdsub", "http", "https")) {
-            MsToast.show("Sync works with channel SRT/VTT subtitles")
+        if (ext !in setOf("srt", "vtt") ||
+            scheme !in setOf("tdsub", "localsub", "http", "https")
+        ) {
+            MsToast.show("Sync works with SRT/VTT subtitles")
             return
         }
         val anchor = player.currentPosition.coerceAtLeast(0L)
@@ -3792,8 +3851,8 @@ private fun contentResolverDisplayName(context: android.content.Context, uri: Ur
     }
 }
 
-/** Read a subtitle file's raw bytes through the player's data source
- * (tdsub://, http:// server, or content:// phone file), or null. */
+/** Read a subtitle file's bytes through the player's data source
+ * (tdsub://, localsub://, http:// server, or content:// phone file), or null. */
 private suspend fun readSubtitleBytes(context: android.content.Context, uri: Uri): ByteArray? =
     withContext(Dispatchers.IO) {
         try {

@@ -474,6 +474,7 @@ private class TdRoutingDataSource(private val context: Context) : DataSource {
         val source: DataSource = when (dataSpec.uri.scheme) {
             TdStreamUri.SCHEME -> TdDataSource(context)
             TdSubUri.SCHEME -> TdSubDataSource()
+            LocalSubUri.SCHEME -> LocalSubDataSource(context)
             else -> DefaultDataSource.Factory(context).createDataSource()
         }
         listeners.forEach { source.addTransferListener(it) }
