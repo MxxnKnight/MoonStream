@@ -26,6 +26,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,7 +106,7 @@ fun LogsScreen(onBack: () -> Unit) {
                     val values = ContentValues().apply {
                         put(MediaStore.Downloads.DISPLAY_NAME, name)
                         put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-                        put(MediaStore.Downloads.RELATIVE_PATH, "Download/MoonStream")
+                        put(MediaStore.Downloads.RELATIVE_PATH, "Download")
                     }
                     val uri = context.contentResolver.insert(
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
@@ -114,17 +115,14 @@ fun LogsScreen(onBack: () -> Unit) {
                         it.write(bytes)
                     } ?: throw IllegalStateException("Could not write download")
                 } else {
-                    val dir = File(
-                        Environment.getExternalStoragePublicDirectory(
-                            Environment.DIRECTORY_DOWNLOADS
-                        ),
-                        "MoonStream",
+                    val dir = Environment.getExternalStoragePublicDirectory(
+                        Environment.DIRECTORY_DOWNLOADS
                     )
                     dir.mkdirs()
                     File(dir, name).writeBytes(bytes)
                 }
                 withContext(Dispatchers.Main) {
-                    MsToast.show("Saved to Downloads/MoonStream/$name")
+                    MsToast.show("Saved to Downloads/$name")
                 }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
@@ -159,12 +157,6 @@ fun LogsScreen(onBack: () -> Unit) {
                 color = MsColors.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
-            MsOutlinePill(
-                text = if (downloading) "Saving" else "Download",
-                fontSize = 12,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                onClick = { downloadLogs() },
-            )
         }
         Row(
             modifier = Modifier
@@ -176,6 +168,27 @@ fun LogsScreen(onBack: () -> Unit) {
             // iOS .mini buttons (moon's 2026-11-28): same 12sp + compact
             // padding as the Library Select/Filters pills — about 30dp
             // tall instead of the old ~46dp big buttons.
+            // Download is icon-only so the header stays clean.
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(MsColors.SurfaceAlt)
+                    .clickable(enabled = !downloading) { downloadLogs() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.FileDownload,
+                    contentDescription = "Download logs",
+                    tint = if (downloading) {
+                        MsColors.TextSecondary
+                    } else {
+                        MsColors.Accent
+                    },
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(8.dp))
             MsOutlinePill(
                 text = "Copy",
                 fontSize = 12,
