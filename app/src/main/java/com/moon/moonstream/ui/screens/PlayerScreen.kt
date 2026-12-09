@@ -58,6 +58,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -2638,20 +2639,18 @@ fun PlayerScreen(
             }
         }
 
-        // Center transport: -10s / play-pause / +10s grouped near center
-        // (moon's request 2026-11-04: seek buttons flanking the play button,
-        // not at the screen edges).
+        // Center transport: play/pause in the middle, seek buttons moved
+        // out to the annotated side positions (22% / 78% of the width).
         // Hidden when buffering so it doesn't clash with the loader (moon's fix 2026-11-04).
         if (controlsVisible && !controlsLocked && !isBuffering) {
-            Row(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .align(Alignment.Center)
+                    .fillMaxSize()
                     .graphicsLayer {
                         alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
                     },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(64.dp),
             ) {
+                val seekCenterY = maxHeight / 2 - 26.dp
                 // Seek buttons with round overlay like other player icons
                 // (moon's request 2026-11-04: too close to pause, add the circle).
                 PlayerIconButton(
@@ -2662,9 +2661,11 @@ fun PlayerScreen(
                     },
                     size = 52.dp,
                     iconSize = 32.dp,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
-                    },
+                    modifier = Modifier
+                        .offset(x = maxWidth * 0.22f - 26.dp, y = seekCenterY)
+                        .graphicsLayer {
+                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                        },
                     enabled = !showTrimPanel && !subsPanelMounted,
                 )
                 // Big play/pause: 76dp circle, no border (mpvex-style).
@@ -2672,7 +2673,10 @@ fun PlayerScreen(
                     onClick = { if (isPlaying) player.pause() else player.play() },
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.14f),
-                    modifier = Modifier.size(76.dp).playerPressScale(),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(76.dp)
+                        .playerPressScale(),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
@@ -2696,9 +2700,11 @@ fun PlayerScreen(
                     },
                     size = 52.dp,
                     iconSize = 32.dp,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
-                    },
+                    modifier = Modifier
+                        .offset(x = maxWidth * 0.78f - 26.dp, y = seekCenterY)
+                        .graphicsLayer {
+                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
+                        },
                     enabled = !showTrimPanel && !subsPanelMounted,
                 )
             }
@@ -3034,37 +3040,47 @@ fun PlayerScreen(
             exit = fadeOut(animationSpec = tween(300)),
         ) {
             seekFeedback?.let { (forward, secs) ->
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment =
-                        if (forward) Alignment.CenterEnd else Alignment.CenterStart,
-                ) {
-                    // Small half-circle ripple centred on the tapped edge:
-                    // the circle centre sits on the screen edge, so only
-                    // the inner half is visible.
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val centerX = maxWidth * if (forward) 0.78f else 0.22f
+                    val centerY = maxHeight / 2
+                    val diameter = maxWidth * 0.36f
+                    // Big seek circle centred on the seek button, clipped
+                    // so only the outer half shows: right half for forward,
+                    // left half for back. It expands outward and fades.
                     key(seekRippleKey) {
                         val rippleProgress = remember { Animatable(0f) }
                         LaunchedEffect(Unit) {
                             rippleProgress.animateTo(
                                 1f,
-                                tween(durationMillis = 450, easing = FastOutSlowInEasing),
+                                tween(durationMillis = 500, easing = FastOutSlowInEasing),
                             )
                         }
-                        val rippleScale = 0.35f + rippleProgress.value * 0.65f
-                        val rippleAlpha = 0.28f * (1f - rippleProgress.value)
+                        val rippleScale = 0.45f + rippleProgress.value * 0.55f
+                        val rippleAlpha = 0.20f * (1f - rippleProgress.value)
                         Box(
                             modifier = Modifier
-                                .offset(x = if (forward) 70.dp else (-70).dp)
-                                .size(140.dp)
-                                .graphicsLayer {
-                                    scaleX = rippleScale
-                                    scaleY = rippleScale
-                                }
-                                .background(
-                                    Color.White.copy(alpha = rippleAlpha),
-                                    CircleShape,
-                                ),
-                        )
+                                .offset(
+                                    x = if (forward) centerX else centerX - diameter / 2,
+                                    y = centerY - diameter / 2,
+                                )
+                                .width(diameter / 2)
+                                .height(diameter)
+                                .clip(RectangleShape),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .offset(x = if (forward) -diameter / 2 else 0.dp)
+                                    .size(diameter)
+                                    .graphicsLayer {
+                                        scaleX = rippleScale
+                                        scaleY = rippleScale
+                                    }
+                                    .background(
+                                        Color.White.copy(alpha = rippleAlpha),
+                                        CircleShape,
+                                    ),
+                            )
+                        }
                     }
                     Icon(
                         imageVector = if (forward) {
@@ -3079,7 +3095,7 @@ fun PlayerScreen(
                         },
                         tint = Color.White.copy(alpha = 0.85f),
                         modifier = Modifier
-                            .padding(horizontal = 56.dp)
+                            .offset(x = centerX - 27.dp, y = centerY - 27.dp)
                             .size(54.dp),
                     )
                 }
