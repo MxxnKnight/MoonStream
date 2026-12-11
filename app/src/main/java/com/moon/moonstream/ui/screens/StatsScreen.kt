@@ -384,15 +384,17 @@ private fun StatsHeader(onBack: () -> Unit, stats: WatchStats?) {
 // Hero — the Library card's glow language, big number, sparkline.
 // ---------------------------------------------------------------------------
 /**
- * Delta label for the hero pill. Huge jumps read better as a multiple
- * (moon's 2026-11-22): "31x" instead of "3048%". Only increases can
- * explode like that — a drop never passes 100% — so the multiple
- * applies to rises of 10x and up, and everything else stays a percent.
+ * Delta label for the hero pill. Huge jumps stay a real percentage,
+ * compacted (moon's 2026-12-11): "42.1k%" instead of "42085%".
+ * Only increases can explode like that — a drop never passes 100%.
  */
 private fun deltaLabel(delta: Float): String {
-    val multiple = 1f + delta / 100f
-    return if (delta >= 0f && multiple >= 10f) "${multiple.toInt()}x"
-    else "${kotlin.math.abs(delta).toInt()}%"
+    val abs = kotlin.math.abs(delta)
+    return if (delta >= 1000f) {
+        "${String.format(java.util.Locale.US, "%.1f", delta / 1000f)}k%"
+    } else {
+        "${abs.toInt()}%"
+    }
 }
 
 @Composable
