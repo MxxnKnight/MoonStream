@@ -1065,13 +1065,19 @@ private fun StatsSummaryCard(onOpenStats: () -> Unit) {
         )
     }
     // " · ↑12%" against the previous week, or "" when there is nothing to
-    // compare with yet.
+    // compare with yet. Huge rises use the same multiple as the Stats
+    // screen (moon's 2026-11-22): "↑422x", not "↑42085%".
     val deltaSuffix = run {
         val now = weekHours
         val prev = prevHoursMs
         if (now == null || prev == null || prev <= 0L) "" else {
-            val pct = ((now - prev) * 100f / prev).toInt()
-            if (pct >= 0) " · ↑$pct%" else " · ↓${-pct}%"
+            val pct = (now - prev) * 100f / prev
+            val multiple = now.toFloat() / prev
+            when {
+                pct >= 0f && multiple >= 10f -> " · ↑${multiple.toInt()}x"
+                pct >= 0f -> " · ↑${pct.toInt()}%"
+                else -> " · ↓${(-pct).toInt()}%"
+            }
         }
     }
 
