@@ -3047,20 +3047,47 @@ fun PlayerScreen(
                 scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
             exit = fadeOut(animationSpec = tween(300)),
         ) {
-            seekFeedback?.let { (forward, _) ->
+            seekFeedback?.let { (forward, secs) ->
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val centerX = maxWidth * if (forward) 0.78f else 0.22f
                     val centerY = maxHeight / 2
-                    // YouTube-style custom chevrons only: no disc, no ring,
-                    // and no +10 text. Extra taps restart the animation.
-                    key(seekRippleKey) {
-                        AnimatedSeekChevrons(
-                            forward = forward,
-                            modifier = Modifier
-                                .offset(x = centerX - 36.dp, y = centerY - 24.dp)
-                                .width(72.dp)
-                                .height(48.dp),
-                        )
+                    // YouTube-style custom chevrons with the accumulated
+                    // seconds beside them: 10, 20, 30... No + or - sign.
+                    // Extra taps restart the animation and update the number.
+                    Row(
+                        modifier = Modifier
+                            .offset(x = centerX - 62.dp, y = centerY - 24.dp)
+                            .width(124.dp)
+                            .height(48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        if (!forward) {
+                            Text(
+                                text = secs.toString(),
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Spacer(Modifier.width(6.dp))
+                        }
+                        key(seekRippleKey) {
+                            AnimatedSeekChevrons(
+                                forward = forward,
+                                modifier = Modifier
+                                    .width(72.dp)
+                                    .height(48.dp),
+                            )
+                        }
+                        if (forward) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = secs.toString(),
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     }
                 }
             }
