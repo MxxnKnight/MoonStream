@@ -3593,53 +3593,18 @@ fun PlayerScreen(
                         }
                     }
                     when (mode) {
-                        PlayerSheet.FILTERS -> {
-                            Text(
-                                "Post-processing presets. Hardware decoding stays on.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MsColors.TextSecondary,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            VIDEO_FILTER_NAMES.forEachIndexed { index, name ->
-                                TrackRow(
-                                    label = name,
-                                    selected = videoFilter == index,
-                                    onClick = {
-                                        videoFilter = index
-                                        LanguagePrefs.setVideoFilter(context, index)
-                                    },
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "Strength",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MsColors.TextPrimary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    "$videoFilterStrength%",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MsColors.TextSecondary,
-                                )
-                            }
-                            MsSlider(
-                                value = videoFilterStrength.toFloat(),
-                                onValueChange = {
-                                    videoFilterStrength = it.roundToInt()
-                                    LanguagePrefs.setVideoFilterStrength(
-                                        context,
-                                        videoFilterStrength,
-                                    )
-                                },
-                                valueRange = 0f..100f,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+                        PlayerSheet.FILTERS -> FiltersSheetContent(
+                            preset = videoFilter,
+                            strength = videoFilterStrength,
+                            onPreset = { index ->
+                                videoFilter = index
+                                LanguagePrefs.setVideoFilter(context, index)
+                            },
+                            onStrength = { value ->
+                                videoFilterStrength = value
+                                LanguagePrefs.setVideoFilterStrength(context, value)
+                            },
+                        )
                         PlayerSheet.SUBS, PlayerSheet.AUDIO -> {
                             val forSubs = mode == PlayerSheet.SUBS
                             if (forSubs) {
@@ -5412,6 +5377,51 @@ private fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit) {
 }
 
 /** One row in the subs/audio picker sheet. */
+@Composable
+private fun FiltersSheetContent(
+    preset: Int,
+    strength: Int,
+    onPreset: (Int) -> Unit,
+    onStrength: (Int) -> Unit,
+) {
+    Text(
+        "Post-processing presets. Hardware decoding stays on.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MsColors.TextSecondary,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+    VIDEO_FILTER_NAMES.forEachIndexed { index, name ->
+        TrackRow(
+            label = name,
+            selected = preset == index,
+            onClick = { onPreset(index) },
+        )
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Strength",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MsColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            "$strength%",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MsColors.TextSecondary,
+        )
+    }
+    MsSlider(
+        value = strength.toFloat(),
+        onValueChange = { onStrength(it.roundToInt()) },
+        valueRange = 0f..100f,
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
 @Composable
 private fun TrackRow(label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
