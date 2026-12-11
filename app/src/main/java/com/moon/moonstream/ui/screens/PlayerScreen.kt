@@ -2586,7 +2586,7 @@ fun PlayerScreen(
                     },
                     enabled = !showTrimPanel && !subsPanelMounted,
                     shape = RoundedCornerShape(50),
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = MsColors.PlayerHudBg,
                     modifier = Modifier.playerPressScale(),
                 ) {
                     Text(
@@ -2679,7 +2679,7 @@ fun PlayerScreen(
                 Surface(
                     onClick = { if (isPlaying) player.pause() else player.play() },
                     shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = MsColors.PlayerHudBgStrong,
                     modifier = Modifier
                         .align(Alignment.Center)
                         .size(52.dp)
@@ -2839,7 +2839,7 @@ fun PlayerScreen(
                             onClick = { cycleResize() },
                             enabled = !showTrimPanel && !subsPanelMounted,
                             shape = RoundedCornerShape(50),
-                            color = Color.White.copy(alpha = 0.12f),
+                            color = MsColors.PlayerHudBg,
                             modifier = Modifier.height(45.dp).playerPressScale(),
                         ) {
                             Row(
@@ -2873,7 +2873,7 @@ fun PlayerScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(
-                                Color.White.copy(alpha = 0.12f),
+                                MsColors.PlayerHudBg,
                                 RoundedCornerShape(50),
                             )
                             .padding(horizontal = 14.dp, vertical = 6.dp),
@@ -2953,7 +2953,7 @@ fun PlayerScreen(
                     modifier = Modifier
                         .padding(top = if (controlsVisible) 76.dp else 16.dp)
                         .background(
-                            Color.White.copy(alpha = 0.12f),
+                            MsColors.PlayerHudBg,
                             RoundedCornerShape(50),
                         )
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -3032,7 +3032,7 @@ fun PlayerScreen(
                     modifier = Modifier
                         .padding(top = 24.dp)
                         .background(
-                            Color.White.copy(alpha = 0.12f),
+                            MsColors.PlayerHudBg,
                             RoundedCornerShape(50),
                         )
                         .padding(horizontal = 14.dp, vertical = 7.dp),
@@ -3277,7 +3277,7 @@ fun PlayerScreen(
             Surface(
                 onClick = { if (isPlaying) player.pause() else player.play() },
                 shape = CircleShape,
-                color = Color.White.copy(alpha = 0.14f),
+                color = MsColors.PlayerHudBgStrong,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
@@ -4395,7 +4395,7 @@ private fun PlayerExpandablePill(
 ) {
     Surface(
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.12f),
+        color = MsColors.PlayerHudBg,
         modifier = Modifier.height(45.dp).animateContentSize(
             animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
         ),
@@ -4430,7 +4430,7 @@ private fun PlayerIconButton(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
-        color = Color.White.copy(alpha = 0.12f),
+        color = MsColors.PlayerHudBg,
         modifier = modifier.size(size).playerPressScale(),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -4493,7 +4493,7 @@ private fun SkipPill(
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(50),
-        color = Color.White.copy(alpha = 0.14f),
+        color = MsColors.PlayerHudBgStrong,
         modifier = modifier.playerPressScale(),
     ) {
         Row(
@@ -5164,7 +5164,7 @@ private fun UnlockSlider(
             .onSizeChanged { widthPx = it.width.toFloat() }
             // Same translucent-white pill as the seekbar section and
             // gesture HUD (moon's pick 2026-12-09).
-            .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(28.dp))
+            .background(MsColors.PlayerHudBg, RoundedCornerShape(28.dp))
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {

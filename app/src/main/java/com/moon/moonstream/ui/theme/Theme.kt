@@ -66,6 +66,14 @@ object MsColors {
         get() = if (AppUiState.amoled && AppUiState.amoledCardBorders)
                     Color.White.copy(alpha = 0.08f)
                 else Color.Transparent
+    /** Player HUD glass: white normally, black in AMOLED so bright
+     *  video scenes do not wash out the controls (moon's 2026-12-11). */
+    val PlayerHudBg: Color
+        get() = if (AppUiState.amoled) Color.Black.copy(alpha = 0.55f)
+                else Color.White.copy(alpha = 0.12f)
+    val PlayerHudBgStrong: Color
+        get() = if (AppUiState.amoled) Color.Black.copy(alpha = 0.62f)
+                else Color.White.copy(alpha = 0.14f)
 }
 
 object MsRadii {
