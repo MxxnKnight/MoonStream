@@ -428,12 +428,35 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
         }
     }
 
-    val gridState = rememberLazyGridState(
-        initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid"),
+    // One scroll state per Library tab (moon's 2026-12-11 bug): a
+    // single shared grid state carried the scrolled-down index from
+    // one tab into every other tab. Each tab now starts at its own
+    // saved position, which is the top until that tab is scrolled.
+    val gridStates = listOf(
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid_0"),
+        ),
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid_1"),
+        ),
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid_2"),
+        ),
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid_3"),
+        ),
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = AppUiState.restoreScroll("library_grid_4"),
+        ),
     )
     DisposableEffect(Unit) {
         onDispose {
-            AppUiState.saveScroll("library_grid", gridState.firstVisibleItemIndex)
+            gridStates.forEachIndexed { index, state ->
+                AppUiState.saveScroll(
+                    "library_grid_$index",
+                    state.firstVisibleItemIndex,
+                )
+            }
         }
     }
 
@@ -502,7 +525,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
-                    state = gridState,
+                    state = gridStates[seg.coerceIn(0, gridStates.lastIndex)],
                     contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 120.dp),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),

@@ -352,7 +352,16 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             else -> -1
         }
         if (fromIdx >= 0 && selectedTab != screen) {
-            tabStacks[selectedTab] = backStack.toList()
+            // Normalize the saved stack root to its tab. A Detail opened
+            // from Home has stack [Server, Detail] but belongs to the
+            // Library tab; saving it unchanged made Back from the
+            // preserved entry return to Home instead of Library.
+            val stack = backStack.toList()
+            tabStacks[selectedTab] = if (stack.isEmpty()) {
+                listOf(selectedTab)
+            } else {
+                listOf(selectedTab) + stack.drop(1)
+            }
         }
         val targetStack = tabStacks[screen]
         if (selectedTab != screen && targetStack != null &&
@@ -369,7 +378,11 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             tabStacks.remove(screen)
             backStack.add(screen)
         } else {
-            backStack.addAll(tabStacks[screen] ?: listOf(screen))
+            val restored = tabStacks[screen] ?: listOf(screen)
+            backStack.addAll(
+                if (restored.isEmpty()) listOf(screen)
+                else listOf(screen) + restored.drop(1),
+            )
         }
     }
 
