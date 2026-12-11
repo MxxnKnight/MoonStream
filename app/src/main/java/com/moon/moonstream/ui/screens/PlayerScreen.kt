@@ -2699,75 +2699,23 @@ fun PlayerScreen(
             }
         }
 
-        // Center transport: play/pause in the middle, seek buttons moved
-        // out to the annotated side positions (22% / 78% of the width).
-        // Hidden when buffering so it doesn't clash with the loader (moon's fix 2026-11-04).
         if (controlsVisible && !controlsLocked && !isBuffering) {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        alpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f)
-                    },
-            ) {
-                val seekCenterY = maxHeight / 2 - 26.dp
-                // Seek buttons with round overlay like other player icons
-                // (moon's request 2026-11-04: too close to pause, add the circle).
-                PlayerIconButton(
-                    icon = Icons.Filled.FastRewind,
-                    contentDescription = "Back 10s",
-                    onClick = {
-                        player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0L))
-                    },
-                    size = 52.dp,
-                    iconSize = 32.dp,
-                    modifier = Modifier
-                        .offset(x = maxWidth * 0.22f - 26.dp, y = seekCenterY)
-                        .graphicsLayer {
-                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
-                        },
-                    enabled = !showTrimPanel && !subsPanelMounted,
-                )
-                // Play/pause matches the seek buttons: 52dp circle.
-                Surface(
-                    onClick = { if (isPlaying) player.pause() else player.play() },
-                    shape = CircleShape,
-                    color = MsColors.PlayerHudBgStrong,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(52.dp)
-                        .playerPressScale(),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    }
-                }
-                // Seek buttons with round overlay like other player icons
-                // (moon's request 2026-11-04: too close to pause, add the circle).
-                PlayerIconButton(
-                    icon = Icons.Filled.FastForward,
-                    contentDescription = "Forward 10s",
-                    onClick = {
-                        player.seekTo(
-                            (player.currentPosition + 10_000)
-                                .coerceAtMost(duration.coerceAtLeast(0L))
-                        )
-                    },
-                    size = 52.dp,
-                    iconSize = 32.dp,
-                    modifier = Modifier
-                        .offset(x = maxWidth * 0.78f - 26.dp, y = seekCenterY)
-                        .graphicsLayer {
-                            alpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f)
-                        },
-                    enabled = !showTrimPanel && !subsPanelMounted,
-                )
-            }
+            PlayerCenterTransport(
+                isPlaying = isPlaying,
+                enabled = !showTrimPanel && !subsPanelMounted,
+                subsAlpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f),
+                trimAlpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f),
+                onBack10 = {
+                    player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0L))
+                },
+                onPlayPause = { if (isPlaying) player.pause() else player.play() },
+                onForward10 = {
+                    player.seekTo(
+                        (player.currentPosition + 10_000)
+                            .coerceAtMost(duration.coerceAtLeast(0L)),
+                    )
+                },
+            )
         }
 
         // Bottom cluster (mpvex-style): corner button clusters above the
@@ -5377,6 +5325,65 @@ private fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit) {
 }
 
 /** One row in the subs/audio picker sheet. */
+@Composable
+private fun PlayerCenterTransport(
+    isPlaying: Boolean,
+    enabled: Boolean,
+    subsAlpha: Float,
+    trimAlpha: Float,
+    onBack10: () -> Unit,
+    onPlayPause: () -> Unit,
+    onForward10: () -> Unit,
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { alpha = subsAlpha },
+    ) {
+        val seekCenterY = maxHeight / 2 - 26.dp
+        PlayerIconButton(
+            icon = Icons.Filled.FastRewind,
+            contentDescription = "Back 10s",
+            onClick = onBack10,
+            size = 52.dp,
+            iconSize = 32.dp,
+            modifier = Modifier
+                .offset(x = maxWidth * 0.22f - 26.dp, y = seekCenterY)
+                .graphicsLayer { alpha = trimAlpha },
+            enabled = enabled,
+        )
+        Surface(
+            onClick = onPlayPause,
+            shape = CircleShape,
+            color = MsColors.PlayerHudBgStrong,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .size(52.dp)
+                .playerPressScale(),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                    if (isPlaying) "Pause" else "Play",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp),
+                )
+            }
+        }
+        PlayerIconButton(
+            icon = Icons.Filled.FastForward,
+            contentDescription = "Forward 10s",
+            onClick = onForward10,
+            size = 52.dp,
+            iconSize = 32.dp,
+            modifier = Modifier
+                .offset(x = maxWidth * 0.78f - 26.dp, y = seekCenterY)
+                .graphicsLayer { alpha = trimAlpha },
+            enabled = enabled,
+        )
+    }
+}
+
 @Composable
 private fun FiltersSheetContent(
     preset: Int,
