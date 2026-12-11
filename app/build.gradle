@@ -154,6 +154,7 @@ dependencies {
     // database, so ExoPlayer.Builder(...).build() threw NoClassDefFoundError
     // the moment Play was pressed. (Local libs/*.aar are no longer used.)
     implementation 'androidx.media3:media3-exoplayer:1.4.1'
+    implementation 'androidx.media3:media3-effect:1.4.1'
     implementation 'androidx.media3:media3-ui:1.4.1'
 
     debugImplementation 'androidx.compose.ui:ui-tooling:1.7.0'

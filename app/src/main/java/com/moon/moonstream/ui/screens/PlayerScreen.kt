@@ -98,8 +98,12 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
+import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
+import androidx.media3.effect.Contrast
+import androidx.media3.effect.HslAdjustment
+import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -164,7 +168,41 @@ private const val DOUBLE_TAP_WINDOW_MS = 650L
 private const val CONTINUOUS_TAP_WINDOW_MS = 800L
 
 /** Which bottom sheet is open in the player. */
-private enum class PlayerSheet { SUBS, AUDIO, PLAYLIST, EPISODES, SUBLINES }
+private enum class PlayerSheet { SUBS, AUDIO, PLAYLIST, EPISODES, SUBLINES, FILTERS }
+
+private val VIDEO_FILTER_NAMES = listOf(
+    "None", "Natural", "Vivid", "Cinematic", "Anime", "Clean",
+)
+
+/**
+ * Lightweight post-processing presets (moon's 2026-12-11): Media3 GPU
+ * effects after hardware decoding, no libmpv and no software decoding.
+ * Strength scales every adjustment, so 0% is effectively None.
+ */
+@OptIn(UnstableApi::class)
+private fun videoFilterEffects(preset: Int, strengthPercent: Int): List<Effect> {
+    val s = strengthPercent.coerceIn(0, 100) / 100f
+    if (preset == 0 || s <= 0f) return emptyList()
+    val values = when (preset) {
+        1 -> listOf(0.08f, 0.08f, 0.00f, 1.00f, 1.00f, 1.00f)
+        2 -> listOf(0.18f, 0.35f, 0.02f, 1.02f, 1.00f, 1.03f)
+        3 -> listOf(0.22f, -0.12f, -0.02f, 1.06f, 1.00f, 0.94f)
+        4 -> listOf(0.16f, 0.45f, 0.04f, 1.01f, 1.00f, 1.04f)
+        else -> listOf(0.05f, 0.12f, 0.05f, 0.99f, 1.00f, 1.02f)
+    }
+    return listOf(
+        Contrast(values[0] * s),
+        HslAdjustment.Builder()
+            .adjustSaturation(values[1] * s)
+            .adjustLightness(values[2] * s)
+            .build(),
+        RgbAdjustment.Builder()
+            .setRedScale(1f + (values[3] - 1f) * s)
+            .setGreenScale(1f + (values[4] - 1f) * s)
+            .setBlueScale(1f + (values[5] - 1f) * s)
+            .build(),
+    )
+}
 
 /** One selectable track row. */
 private data class TrackOpt(val group: TrackGroup, val index: Int, val label: String)
@@ -959,6 +997,21 @@ fun PlayerScreen(
 
     // Sheet + track state.
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
+    var videoFilter by remember {
+        mutableStateOf(LanguagePrefs.videoFilter(context))
+    }
+    var videoFilterStrength by remember {
+        mutableStateOf(LanguagePrefs.videoFilterStrength(context))
+    }
+    LaunchedEffect(player, videoFilter, videoFilterStrength) {
+        try {
+            player.setVideoEffects(
+                videoFilterEffects(videoFilter, videoFilterStrength),
+            )
+        } catch (e: Exception) {
+            AppLog.w("PLAYER", "Video filter failed: ${e.message}")
+        }
+    }
     // Subtitle split layout (moon's pick 2026-12-07): opening Subtitles
     // shrinks the player to the left while the panel takes the right side.
     // One progress value drives the player size, panel slide and control
@@ -2759,6 +2812,13 @@ fun PlayerScreen(
                             onClick = { openTrackSheet(PlayerSheet.AUDIO) },
                             enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
                         )
+                        PlayerIconButton(
+                            icon = Icons.Filled.Tune,
+                            contentDescription = "Filters",
+                            onClick = { sheet = PlayerSheet.FILTERS },
+                            active = videoFilter != 0,
+                            enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
+                        )
                         PlayerExpandablePill {
                             if (!abExpanded) {
                                 PlayerPillSegment(
@@ -3514,6 +3574,7 @@ fun PlayerScreen(
                                 PlayerSheet.PLAYLIST -> "Playlist"
                                 PlayerSheet.EPISODES -> "Episodes"
                                 PlayerSheet.SUBLINES -> "Subtitle lines"
+                                PlayerSheet.FILTERS -> "Filters"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -3532,6 +3593,53 @@ fun PlayerScreen(
                         }
                     }
                     when (mode) {
+                        PlayerSheet.FILTERS -> {
+                            Text(
+                                "Post-processing presets. Hardware decoding stays on.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MsColors.TextSecondary,
+                                modifier = Modifier.padding(bottom = 8.dp),
+                            )
+                            VIDEO_FILTER_NAMES.forEachIndexed { index, name ->
+                                TrackRow(
+                                    label = name,
+                                    selected = videoFilter == index,
+                                    onClick = {
+                                        videoFilter = index
+                                        LanguagePrefs.setVideoFilter(context, index)
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "Strength",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MsColors.TextPrimary,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    "$videoFilterStrength%",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MsColors.TextSecondary,
+                                )
+                            }
+                            MsSlider(
+                                value = videoFilterStrength.toFloat(),
+                                onValueChange = {
+                                    videoFilterStrength = it.roundToInt()
+                                    LanguagePrefs.setVideoFilterStrength(
+                                        context,
+                                        videoFilterStrength,
+                                    )
+                                },
+                                valueRange = 0f..100f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         PlayerSheet.SUBS, PlayerSheet.AUDIO -> {
                             val forSubs = mode == PlayerSheet.SUBS
                             if (forSubs) {

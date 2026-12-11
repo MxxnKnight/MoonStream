@@ -27,6 +27,8 @@ object LanguagePrefs {
     private const val KEY_HOLD_SPEED = "player_hold_speed"
     private const val KEY_PLAYER_BRIGHTNESS = "player_brightness_percent"
     private const val KEY_SEEKBAR_STYLE = "player_seekbar_style"
+    private const val KEY_VIDEO_FILTER = "player_video_filter"
+    private const val KEY_VIDEO_FILTER_STRENGTH = "player_video_filter_strength"
 
     fun subtitleFirst(context: Context): String =
         SettingsPrefs.getString(context, KEY_SUB_FIRST, "Mal")
@@ -92,6 +94,25 @@ object LanguagePrefs {
 
     fun setSeekbarStyle(context: Context, style: Int) =
         SettingsPrefs.setInt(context, KEY_SEEKBAR_STYLE, style.coerceIn(0, 4))
+
+    /** Video filter preset: 0 None, 1 Natural, 2 Vivid, 3 Cinematic,
+     *  4 Anime, 5 Clean. */
+    fun videoFilter(context: Context): Int =
+        SettingsPrefs.getInt(context, KEY_VIDEO_FILTER, 0).coerceIn(0, 5)
+
+    fun setVideoFilter(context: Context, preset: Int) =
+        SettingsPrefs.setInt(context, KEY_VIDEO_FILTER, preset.coerceIn(0, 5))
+
+    /** Video filter strength percent, 0..100. */
+    fun videoFilterStrength(context: Context): Int =
+        SettingsPrefs.getInt(context, KEY_VIDEO_FILTER_STRENGTH, 70).coerceIn(0, 100)
+
+    fun setVideoFilterStrength(context: Context, strength: Int) =
+        SettingsPrefs.setInt(
+            context,
+            KEY_VIDEO_FILTER_STRENGTH,
+            strength.coerceIn(0, 100),
+        )
 
     /** ISO-639-2 code Media3 understands, or null for "no preference". */
     private val ISO = mapOf(
