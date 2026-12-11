@@ -2603,100 +2603,34 @@ fun PlayerScreen(
             )
         }
 
-        // Top bar (mpvex-style): back + title pill on the left,
-        // quick-action cluster on the right.
         if (controlsVisible && !controlsLocked) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = 1f - maxOf(
-                            subsPanelProgress.value,
-                            trimPanelProgress.value,
-                        ).coerceIn(0f, 1f)
-                    }
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
-                        )
-                    )
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerIconButton(
-                    icon = Icons.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    onClick = onClose,
-                    enabled = !showTrimPanel && !subsPanelMounted,
-                )
-                Spacer(Modifier.width(12.dp))
-                // Title pill (2026-11-14 redesign): Inter SemiBold, borderless,
-                // tappable → playlist/episodes sheet when available.
-                Surface(
-                    onClick = {
-                        if (showEpisodesBtn) sheet = PlayerSheet.EPISODES
-                        else if (showPlaylistBtn) sheet = PlayerSheet.PLAYLIST
-                    },
-                    enabled = !showTrimPanel && !subsPanelMounted,
-                    shape = RoundedCornerShape(50),
-                    color = MsColors.PlayerHudBg,
-                    modifier = Modifier.playerPressScale(),
-                ) {
-                    Text(
-                        text = title,
-                        color = Color.White,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = Inter,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .widthIn(max = 320.dp)
-                            .padding(horizontal = 16.dp, vertical = 9.dp),
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                // Top-right cluster.
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (showEpisodesBtn) {
-                        PlayerIconButton(
-                            icon = Icons.Filled.PlaylistPlay,
-                            contentDescription = "Episodes",
-                            onClick = { sheet = PlayerSheet.EPISODES },
-                            enabled = !showTrimPanel && !subsPanelMounted,
-                        )
-                    }
-                    if (showPlaylistBtn) {
-                        PlayerIconButton(
-                            icon = Icons.Filled.List,
-                            contentDescription = "Playlist",
-                            onClick = { sheet = PlayerSheet.PLAYLIST },
-                            enabled = !showTrimPanel && !subsPanelMounted,
-                        )
-                    }
-                    PlayerIconButton(
-                        icon = Icons.Filled.ContentCut,
-                        contentDescription = "Trim clip",
-                        onClick = {
-                            showTrimPanel = !showTrimPanel
-                            controlsVisible = true
-                        },
-                        active = showTrimPanel,
-                        enabled = !showTrimPanel && !subsPanelMounted,
-                    )
-                    PlayerIconButton(
-                        icon = Icons.Filled.Lock,
-                        contentDescription = "Lock controls",
-                        onClick = {
-                            controlsLocked = true
-                            controlsVisible = false
-                            showUnlockPill = true
-                        },
-                        enabled = !showTrimPanel && !subsPanelMounted,
-                    )
-                }
-            }
+            PlayerTopBar(
+                title = title,
+                alpha = 1f - maxOf(
+                    subsPanelProgress.value,
+                    trimPanelProgress.value,
+                ).coerceIn(0f, 1f),
+                enabled = !showTrimPanel && !subsPanelMounted,
+                showEpisodesBtn = showEpisodesBtn,
+                showPlaylistBtn = showPlaylistBtn,
+                trimActive = showTrimPanel,
+                onClose = onClose,
+                onTitle = {
+                    if (showEpisodesBtn) sheet = PlayerSheet.EPISODES
+                    else if (showPlaylistBtn) sheet = PlayerSheet.PLAYLIST
+                },
+                onEpisodes = { sheet = PlayerSheet.EPISODES },
+                onPlaylist = { sheet = PlayerSheet.PLAYLIST },
+                onTrim = {
+                    showTrimPanel = !showTrimPanel
+                    controlsVisible = true
+                },
+                onLock = {
+                    controlsLocked = true
+                    controlsVisible = false
+                    showUnlockPill = true
+                },
+            )
         }
 
         if (controlsVisible && !controlsLocked && !isBuffering) {
@@ -5325,6 +5259,96 @@ private fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit) {
 }
 
 /** One row in the subs/audio picker sheet. */
+@Composable
+private fun PlayerTopBar(
+    title: String,
+    alpha: Float,
+    enabled: Boolean,
+    showEpisodesBtn: Boolean,
+    showPlaylistBtn: Boolean,
+    trimActive: Boolean,
+    onClose: () -> Unit,
+    onTitle: () -> Unit,
+    onEpisodes: () -> Unit,
+    onPlaylist: () -> Unit,
+    onTrim: () -> Unit,
+    onLock: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer { this.alpha = alpha }
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent),
+                ),
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayerIconButton(
+            icon = Icons.Filled.ArrowBack,
+            contentDescription = "Back",
+            onClick = onClose,
+            enabled = enabled,
+        )
+        Spacer(Modifier.width(12.dp))
+        Surface(
+            onClick = onTitle,
+            enabled = enabled,
+            shape = RoundedCornerShape(50),
+            color = MsColors.PlayerHudBg,
+            modifier = Modifier.playerPressScale(),
+        ) {
+            Text(
+                text = title,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = Inter,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .widthIn(max = 320.dp)
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (showEpisodesBtn) {
+                PlayerIconButton(
+                    icon = Icons.Filled.PlaylistPlay,
+                    contentDescription = "Episodes",
+                    onClick = onEpisodes,
+                    enabled = enabled,
+                )
+            }
+            if (showPlaylistBtn) {
+                PlayerIconButton(
+                    icon = Icons.Filled.List,
+                    contentDescription = "Playlist",
+                    onClick = onPlaylist,
+                    enabled = enabled,
+                )
+            }
+            PlayerIconButton(
+                icon = Icons.Filled.ContentCut,
+                contentDescription = "Trim clip",
+                onClick = onTrim,
+                active = trimActive,
+                enabled = enabled,
+            )
+            PlayerIconButton(
+                icon = Icons.Filled.Lock,
+                contentDescription = "Lock controls",
+                onClick = onLock,
+                enabled = enabled,
+            )
+        }
+    }
+}
+
 @Composable
 private fun PlayerCenterTransport(
     isPlaying: Boolean,
