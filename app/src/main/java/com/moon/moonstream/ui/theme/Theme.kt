@@ -121,6 +121,30 @@ val Manjari = FontFamily(
     Font(R.font.manjari_bold, FontWeight.Bold),
 )
 
+val Poppins = FontFamily(
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+)
+
+val Montserrat = FontFamily(
+    Font(R.font.montserrat_semibold, FontWeight.SemiBold),
+)
+
+val BalooChettan2 = FontFamily(
+    Font(R.font.baloo_chettan2_bold, FontWeight.Bold),
+)
+
+val Chilanka = FontFamily(
+    Font(R.font.chilanka_regular, FontWeight.Normal),
+)
+
+val Gayathri = FontFamily(
+    Font(R.font.gayathri_bold, FontWeight.Bold),
+)
+
+val AnekMalayalam = FontFamily(
+    Font(R.font.anek_malayalam_semibold, FontWeight.SemiBold),
+)
+
 /** Public extension: apply Doto display font to any TextStyle. */
 fun TextStyle.doto() = copy(fontFamily = Doto)
 

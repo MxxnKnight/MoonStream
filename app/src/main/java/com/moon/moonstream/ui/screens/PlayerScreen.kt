@@ -137,9 +137,15 @@ import com.moon.moonstream.ui.player.TdStreamUri
 import com.moon.moonstream.ui.player.TdSubUri
 import com.moon.moonstream.ui.state.LanguagePrefs
 import com.moon.moonstream.R
+import com.moon.moonstream.ui.theme.AnekMalayalam
+import com.moon.moonstream.ui.theme.BalooChettan2
+import com.moon.moonstream.ui.theme.Chilanka
+import com.moon.moonstream.ui.theme.Gayathri
 import com.moon.moonstream.ui.theme.Inter
 import com.moon.moonstream.ui.theme.Manjari
+import com.moon.moonstream.ui.theme.Montserrat
 import com.moon.moonstream.ui.theme.NotoSerif
+import com.moon.moonstream.ui.theme.Poppins
 import com.moon.moonstream.ui.theme.MsColors
 import com.moon.moonstream.index.StremioIds
 import com.moon.moonstream.index.match.MetadataMatcher
@@ -836,19 +842,33 @@ fun PlayerScreen(
         }
         return null
     }
+    fun currentVideoAspectRatio(): Float {
+        val size = player.videoSize
+        if (size.width <= 0 || size.height <= 0) return 16f / 9f
+        val rotated = size.unappliedRotationDegrees == 90 ||
+            size.unappliedRotationDegrees == 270
+        val width = if (rotated) size.height else size.width
+        val height = if (rotated) size.width else size.height
+        return (width * size.pixelWidthHeightRatio / height).coerceIn(0.25f, 4f)
+    }
+    fun applyResizeMode() {
+        val (mode, ratio, _) = resizeModes[resizeIndex]
+        playerViewRef?.let { pv ->
+            pv.resizeMode = mode
+            // Media3 video effects do not reliably report video size to
+            // PlayerView, so its AspectRatioFrameLayout can stay at full
+            // size and ignore Fit/Stretch/Zoom. Set the natural ratio
+            // ourselves every time.
+            findAspectFrame()?.setAspectRatio(
+                if (ratio != 0f) ratio else currentVideoAspectRatio(),
+            )
+            pv.requestLayout()
+        }
+    }
     fun cycleResize() {
         resizeIndex = (resizeIndex + 1) % resizeModes.size
-        val (mode, ratio, label) = resizeModes[resizeIndex]
-        playerViewRef?.let { pv ->
-            // Set the resize mode on the PlayerView (it forwards to its
-            // internal AspectRatioFrameLayout). Only call setAspectRatio()
-            // for fixed ratios; 0f means "use the video's natural ratio"
-            // and calling it can interfere with the mode change.
-            pv.resizeMode = mode
-            if (ratio != 0f) {
-                findAspectFrame()?.setAspectRatio(ratio)
-            }
-        }
+        val label = resizeModes[resizeIndex].third
+        applyResizeMode()
         MsToast.show(label)
         AppLog.i("PLAYER", "Resize mode: $label")
     }
@@ -1008,6 +1028,7 @@ fun PlayerScreen(
             player.setVideoEffects(
                 videoFilterEffects(videoFilter, videoFilterStrength),
             )
+            applyResizeMode()
         } catch (e: Exception) {
             AppLog.w("PLAYER", "Video filter failed: ${e.message}")
         }
@@ -1954,6 +1975,7 @@ fun PlayerScreen(
                         "(rot ${videoSize.unappliedRotationDegrees}, " +
                         "px ${videoSize.pixelWidthHeightRatio})",
                 )
+                applyResizeMode()
                 resyncVideoSurface()
             }
             override fun onRenderedFirstFrame() {
@@ -3713,65 +3735,14 @@ fun PlayerScreen(
                                         modifier = Modifier.weight(1.6f),
                                     )
                                 }
-                                // Font (moon's 2026-11-18): subtitles used
-                                // the system font — pick one of the bundled
-                                // typefaces. Each button previews its own
-                                // font. 2x2 grid: four names don't fit one
-                                // row next to the label.
-                                Column(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                ) {
-                                    Text(
-                                        "Font",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        FontOptionBtn(
-                                            "system", "System", subFont == "system",
-                                            Modifier.weight(1f),
-                                        ) {
-                                            subFont = "system"
-                                            SubDelayPrefs.setFont(context, "system")
-                                            applySubtitleStyle()
-                                        }
-                                        FontOptionBtn(
-                                            "inter", "Inter", subFont == "inter",
-                                            Modifier.weight(1f),
-                                        ) {
-                                            subFont = "inter"
-                                            SubDelayPrefs.setFont(context, "inter")
-                                            applySubtitleStyle()
-                                        }
-                                    }
-                                    Spacer(Modifier.height(8.dp))
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        FontOptionBtn(
-                                            "serif", "Serif", subFont == "serif",
-                                            Modifier.weight(1f),
-                                        ) {
-                                            subFont = "serif"
-                                            SubDelayPrefs.setFont(context, "serif")
-                                            applySubtitleStyle()
-                                        }
-                                        FontOptionBtn(
-                                            "malayalam", "Malayalam", subFont == "malayalam",
-                                            Modifier.weight(1f),
-                                        ) {
-                                            subFont = "malayalam"
-                                            SubDelayPrefs.setFont(context, "malayalam")
-                                            applySubtitleStyle()
-                                        }
-                                    }
-                                }
+                                SubtitleFontPicker(
+                                    selected = subFont,
+                                    onSelect = { fontId ->
+                                        subFont = fontId
+                                        SubDelayPrefs.setFont(context, fontId)
+                                        applySubtitleStyle()
+                                    },
+                                )
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth()
@@ -5182,20 +5153,79 @@ private fun UnlockSlider(
  *  the system font. */
 private fun subtitleTypefaceRes(fontId: String): Int? = when (fontId) {
     "inter" -> R.font.inter_semibold
+    "poppins" -> R.font.poppins_semibold
+    "montserrat" -> R.font.montserrat_semibold
     "serif" -> R.font.noto_serif_semibold
     "malayalam" -> R.font.manjari_bold
+    "baloo" -> R.font.baloo_chettan2_bold
+    "chilanka" -> R.font.chilanka_regular
+    "gayathri" -> R.font.gayathri_bold
+    "anek" -> R.font.anek_malayalam_semibold
     else -> null
 }
 
 /** Preview family for the font picker buttons. */
 private fun subtitleFontFamily(fontId: String): FontFamily = when (fontId) {
     "inter" -> Inter
+    "poppins" -> Poppins
+    "montserrat" -> Montserrat
     "serif" -> NotoSerif
     "malayalam" -> Manjari
+    "baloo" -> BalooChettan2
+    "chilanka" -> Chilanka
+    "gayathri" -> Gayathri
+    "anek" -> AnekMalayalam
     else -> FontFamily.Default
 }
 
 /** A font picker button: the label previews its own typeface. */
+@Composable
+private fun SubtitleFontPicker(
+    selected: String,
+    onSelect: (String) -> Unit,
+) {
+    val fonts = listOf(
+        "system" to "System",
+        "inter" to "Inter",
+        "poppins" to "Poppins",
+        "montserrat" to "Montserrat",
+        "serif" to "Serif",
+        "malayalam" to "Manjari",
+        "baloo" to "Baloo",
+        "chilanka" to "Chilanka",
+        "gayathri" to "Gayathri",
+        "anek" to "Anek",
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            "Font",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MsColors.TextPrimary,
+        )
+        Spacer(Modifier.height(6.dp))
+        fonts.chunked(2).forEachIndexed { rowIndex, row ->
+            if (rowIndex > 0) Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                row.forEach { (fontId, label) ->
+                    FontOptionBtn(
+                        fontId,
+                        label,
+                        selected == fontId,
+                        Modifier.weight(1f),
+                    ) { onSelect(fontId) }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FontOptionBtn(
     fontId: String,
