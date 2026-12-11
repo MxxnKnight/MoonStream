@@ -4223,7 +4223,7 @@ private fun AnimatedSeekChevrons(
     LaunchedEffect(Unit) {
         progress.animateTo(
             1f,
-            tween(durationMillis = 650, easing = FastOutSlowInEasing),
+            tween(durationMillis = 750, easing = FastOutSlowInEasing),
         )
     }
     Canvas(modifier = modifier) {
@@ -4234,17 +4234,41 @@ private fun AnimatedSeekChevrons(
             listOf(size.width * 0.65f, size.width * 0.35f)
         }
         centers.forEachIndexed { index, baseX ->
-            val peak = 0.30f + index * 0.30f
-            val alpha = (1f - kotlin.math.abs(progress.value - peak) / 0.38f)
-                .coerceIn(0f, 1f) * 0.92f
+            // Each chevron gets its own staggered wave: it slides in
+            // from behind, grows slightly, brightens, then travels
+            // outward and fades. The second chevron follows the first,
+            // so the pair reads as one flowing >> / << motion.
+            val local = ((progress.value - index * 0.18f) / 0.82f)
+                .coerceIn(0f, 1f)
+            val alpha = when {
+                local < 0.25f -> local / 0.25f
+                local < 0.65f -> 1f
+                else -> 1f - (local - 0.65f) / 0.35f
+            }.coerceIn(0f, 1f) * 0.95f
             if (alpha <= 0f) return@forEachIndexed
-            val cx = baseX + dir * progress.value * 8.dp.toPx()
+
+            val travel = -6f + local * 16f
+            val cx = baseX + dir * travel.dp.toPx()
             val cy = size.height / 2f
+            val scale = 0.82f + local * 0.24f
+            val halfWidth = 10.dp.toPx() * scale
+            val halfHeight = 16.dp.toPx() * scale
             val path = Path().apply {
-                moveTo(cx - dir * 10.dp.toPx(), cy - 16.dp.toPx())
-                lineTo(cx + dir * 10.dp.toPx(), cy)
-                lineTo(cx - dir * 10.dp.toPx(), cy + 16.dp.toPx())
+                moveTo(cx - dir * halfWidth, cy - halfHeight)
+                lineTo(cx + dir * halfWidth, cy)
+                lineTo(cx - dir * halfWidth, cy + halfHeight)
             }
+            // Soft shadow first, so the chevrons stay readable on
+            // bright scenes without needing a disc behind them.
+            drawPath(
+                path = path,
+                color = Color.Black.copy(alpha = alpha * 0.35f),
+                style = Stroke(
+                    width = 8.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
             drawPath(
                 path = path,
                 color = Color.White.copy(alpha = alpha),
