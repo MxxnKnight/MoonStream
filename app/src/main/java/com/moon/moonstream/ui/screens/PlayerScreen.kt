@@ -199,8 +199,11 @@ private fun videoFilterEffects(preset: Int, strengthPercent: Int): List<Effect> 
     return listOf(
         Contrast(values[0] * s),
         HslAdjustment.Builder()
-            .adjustSaturation(values[1] * s)
-            .adjustLightness(values[2] * s)
+            // Media3 HSL adjustments use -100..100, not -1..1. The
+            // original 0.65 saturation value was therefore almost no
+            // change at all on device.
+            .adjustSaturation(values[1] * 100f * s)
+            .adjustLightness(values[2] * 100f * s)
             .build(),
         RgbAdjustment.Builder()
             .setRedScale(1f + (values[3] - 1f) * s)
@@ -1053,6 +1056,13 @@ fun PlayerScreen(
             val item = player.currentMediaItem
             val pos = player.currentPosition.coerceAtLeast(0L)
             val wasPlaying = player.isPlaying
+            if (needsReload && item != null) {
+                // Force a fresh renderer/sink configuration. Re-setting
+                // the same media item without stopping can keep the old
+                // direct-to-surface path and silently ignore effects.
+                player.stop()
+                player.clearMediaItems()
+            }
             player.setVideoEffects(effects)
             filterPipelineReady = true
             if (needsReload && item != null) {
