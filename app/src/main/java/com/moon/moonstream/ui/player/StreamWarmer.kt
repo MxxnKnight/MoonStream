@@ -46,7 +46,12 @@ object StreamWarmer {
      * chunk-0 request started stops instead of running to the whole
      * file (moon's 2026-11-23).
      */
-    suspend fun warm(context: Context, file: StreamFileEntity) {
+    suspend fun warm(
+        context: Context,
+        file: StreamFileEntity,
+        resumeOffset: Long? = null,
+        warmEdges: Boolean = true,
+    ) {
         if (file.fileSize <= 0L) return
         withContext(Dispatchers.IO) {
             val window = TdByteWindow(context, file.channelId, file.messageId, file.fileSize)
@@ -54,8 +59,13 @@ object StreamWarmer {
                 // Mark first: even a half-finished warm leaves chunks
                 // behind, and the sweep must find them.
                 TdStreamCache.markWarmed(file.channelId, file.messageId)
-                window.warmEdges()
-                AppLog.i("TDLOCAL", "warmed '${file.fileName}' for instant play")
+                if (warmEdges) window.warmEdges()
+                if (resumeOffset != null) window.warmAround(resumeOffset)
+                AppLog.i(
+                    "TDLOCAL",
+                    "warmed '${file.fileName}' for instant play" +
+                        if (resumeOffset != null) " + resume area" else "",
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

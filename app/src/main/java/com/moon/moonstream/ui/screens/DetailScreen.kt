@@ -266,10 +266,44 @@ fun DetailScreen(
         val target = latest?.let { rec -> files.find { it.id == rec.streamFileId } }
             ?: files.firstOrNull()
             ?: return@LaunchedEffect
-        // Split file: warm part 1, the file playback starts from.
-        val first = SplitFiles.sequenceFor(files, target).first()
+        // Split file: warm part 1 edges, plus the part containing the
+        // estimated resume offset (moon's 2026-12-11).
+        val sequence = SplitFiles.sequenceFor(files, target)
+        val first = sequence.first()
         if (!warmedIds.add(first.id)) return@LaunchedEffect
-        StreamWarmer.warm(context, first)
+        var resumeFile: StreamFileEntity? = null
+        var resumeOffset: Long? = null
+        if (latest != null && latest.positionMs > 10_000L && latest.durationMs > 0L) {
+            val totalSize = sequence.sumOf { it.fileSize.coerceAtLeast(0L) }
+            if (totalSize > 0L) {
+                var remaining = (
+                    totalSize.toDouble() * latest.positionMs.toDouble() /
+                        latest.durationMs.toDouble()
+                    ).toLong().coerceIn(0L, totalSize - 1L)
+                for (part in sequence) {
+                    if (remaining < part.fileSize) {
+                        resumeFile = part
+                        resumeOffset = remaining
+                        break
+                    }
+                    remaining -= part.fileSize
+                }
+            }
+        }
+        StreamWarmer.warm(
+            context,
+            first,
+            resumeOffset = if (resumeFile?.id == first.id) resumeOffset else null,
+        )
+        val resumePart = resumeFile
+        if (resumePart != null && resumePart.id != first.id && warmedIds.add(resumePart.id)) {
+            StreamWarmer.warm(
+                context,
+                resumePart,
+                resumeOffset = resumeOffset,
+                warmEdges = false,
+            )
+        }
     }
 
     // Instant play cleanup (moon's 2026-11-19): the moment the user
@@ -347,11 +381,13 @@ fun DetailScreen(
         // Split file (.001, .002, … — moon's 2026-11-15): always play
         // from part 1, so the resume position and watch row live on one
         // file. The player joins the parts either way.
-        val first = SplitFiles.sequenceFor(files, file).first()
+        val sequence = SplitFiles.sequenceFor(files, file)
+        val first = sequence.first()
         // Instant play: this file IS being played, so the Detail-exit
         // sweep must leave its warmed chunks alone (the player reads
-        // them). Unmark BEFORE navigating — dispose fires on the way out.
-        TdStreamCache.unmarkWarmed(first.channelId, first.messageId)
+        // them). Unmark every warmed part, including the resume part,
+        // BEFORE navigating — dispose fires on the way out.
+        sequence.forEach { TdStreamCache.unmarkWarmed(it.channelId, it.messageId) }
         onPlayInApp(
             PlayerUrls.stream(m.id, first.id), playTitle(first), m.title,
             m.id, first.id,
@@ -378,10 +414,11 @@ fun DetailScreen(
                     return@withContext
                 }
                 // Split file: play from part 1 (same as playInApp).
-                val first = SplitFiles.sequenceFor(files, target).first()
+                val sequence = SplitFiles.sequenceFor(files, target)
+                val first = sequence.first()
                 // Instant play: played, not abandoned — keep its warmed
-                // chunks (see playInApp).
-                TdStreamCache.unmarkWarmed(first.channelId, first.messageId)
+                // chunks, including the resume part (see playInApp).
+                sequence.forEach { TdStreamCache.unmarkWarmed(it.channelId, it.messageId) }
                 onPlayInApp(
                     PlayerUrls.stream(m.id, first.id), playTitle(first), m.title,
                     m.id, first.id,

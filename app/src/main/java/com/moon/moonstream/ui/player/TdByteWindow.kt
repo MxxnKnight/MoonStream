@@ -287,6 +287,20 @@ internal class TdByteWindow(
     }
 
     /**
+     * Resume warm-up (moon's 2026-12-11): download a small window around
+     * the estimated resume byte offset. Variable bitrate means the exact
+     * offset is approximate, so warm 2 chunks before it and 6 after.
+     */
+    suspend fun warmAround(offset: Long) {
+        if (closed || offset < 0L || offset >= fileSize) return
+        val center = LowStorageWindow.chunkIndex(offset)
+        val start = (center - 2L).coerceAtLeast(0L)
+        mutex.withLock {
+            if (!closed) downloadRange(start, 8)
+        }
+    }
+
+    /**
      * Instant-play warm-up (moon's 2026-11-19): downloads chunk 0 and the
      * last chunk into this window's folder, so the player's first reads
      * hit disk instead of waiting on Telegram. Chunk 0 holds the
