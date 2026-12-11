@@ -1070,16 +1070,21 @@ fun PlayerScreen(
             AppLog.w("PLAYER", "Video filter failed: ${e.message}")
         }
     }
-    // Subtitle split layout (moon's pick 2026-12-07): opening Subtitles
-    // shrinks the player to the left while the panel takes the right side.
+    // Split layout (moon's picks 2026-12-07 + 2026-12-11): opening
+    // Subtitles, Audio or Filters shrinks the player to the left while
+    // the panel takes the right side.
     // One progress value drives the player size, panel slide and control
     // fades together, and the panel stays mounted while closing so neither
     // direction jumps.
     val subsPanelWidth = 360.dp
     var subsPanelMounted by remember { mutableStateOf(false) }
+    var splitSheet by remember { mutableStateOf(PlayerSheet.SUBS) }
     val subsPanelProgress = remember { Animatable(0f) }
-    LaunchedEffect(sheet == PlayerSheet.SUBS) {
-        if (sheet == PlayerSheet.SUBS) {
+    val splitSheetOpen = sheet == PlayerSheet.SUBS ||
+        sheet == PlayerSheet.AUDIO || sheet == PlayerSheet.FILTERS
+    LaunchedEffect(splitSheetOpen, sheet) {
+        if (splitSheetOpen) {
+            splitSheet = sheet ?: PlayerSheet.SUBS
             subsPanelMounted = true
             subsPanelProgress.animateTo(
                 1f,
@@ -2129,7 +2134,7 @@ fun PlayerScreen(
         abExpanded, screenshotExpanded,
     ) {
         if (controlsVisible && isPlaying && !controlsLocked && !showTrimPanel &&
-            sheet != PlayerSheet.SUBS && !abExpanded && !screenshotExpanded
+            !subsPanelMounted && !abExpanded && !screenshotExpanded
         ) {
             delay(3000)
             controlsVisible = false
@@ -3119,7 +3124,7 @@ fun PlayerScreen(
         // Hidden while controls are locked. Redesign (2026-11-14): poster
         // thumb + accent "Play now" pill, stacked above the Skip pill.
         if (showNextUp && nextUpFile != null && nextGroup != null &&
-            !controlsLocked && !showTrimPanel && sheet != PlayerSheet.SUBS
+            !controlsLocked && !showTrimPanel && !subsPanelMounted
         ) {
             Surface(
                 modifier = Modifier
@@ -3220,7 +3225,7 @@ fun PlayerScreen(
         }
 
         // Skip pill (2026-11-14 redesign): soft translucent capsule.
-        if (showSkip && !showTrimPanel && sheet != PlayerSheet.SUBS) {
+        if (showSkip && !showTrimPanel && !subsPanelMounted) {
             // currentSegment is non-null here (showSkip requires it).
             val seg = currentSegment!!
             SkipPill(
@@ -3250,7 +3255,7 @@ fun PlayerScreen(
         // 2026-11-14 redesign.
         if (savedResumePos > 10_000L &&
             currentPosition < savedResumePos - 10_000L &&
-            !controlsLocked && !showTrimPanel && sheet != PlayerSheet.SUBS
+            !controlsLocked && !showTrimPanel && !subsPanelMounted
         ) {
             SkipPill(
                 label = "Resume ${formatTime(savedResumePos)}",
@@ -3375,15 +3380,15 @@ fun PlayerScreen(
             )
         }
 
-        // Sheets: subs / audio / playlist / episodes. Subtitles stays
-        // mounted while its split layout animates closed; the others keep
-        // their drawer or bottom-sheet presentation.
+        // Sheets: subs / audio / filters / playlist / episodes. Split
+        // sheets stay mounted while the layout animates closed.
         if (sheet != null || subsPanelMounted) {
-            val mode = sheet ?: PlayerSheet.SUBS
-            // EPISODES and PLAYLIST open as right-side drawers; SUBS is a
-            // right-side panel beside the shrunk player; AUDIO stays a
-            // bottom sheet.
-            val isDrawer = mode != PlayerSheet.AUDIO
+            val mode = sheet ?: splitSheet
+            val isSplitSheet = mode == PlayerSheet.SUBS ||
+                mode == PlayerSheet.AUDIO || mode == PlayerSheet.FILTERS
+            // EPISODES and PLAYLIST open as right-side drawers over the
+            // player; SUBS/AUDIO/FILTERS sit beside the shrunk player.
+            val isDrawer = true
             var sheetOffsetY by remember(mode) { mutableFloatStateOf(0f) }
             val sheetScroll = rememberScrollState()
             // Season filter for the Episodes drawer.
@@ -3395,7 +3400,7 @@ fun PlayerScreen(
             }
             val sheetScrimInteraction = remember { MutableInteractionSource() }
             Box(
-                modifier = if (mode == PlayerSheet.SUBS) {
+                modifier = if (isSplitSheet) {
                     // No scrim over the shrunk player: the subtitle panel
                     // owns only the right side, leaving play/pause and
                     // the seekbar tappable on the preview.
@@ -3428,7 +3433,7 @@ fun PlayerScreen(
                                     .fillMaxHeight()
                                     .width(subsPanelWidth)
                                     .offset {
-                                        val slide = if (mode == PlayerSheet.SUBS) {
+                                        val slide = if (isSplitSheet) {
                                             subsPanelProgress.value
                                         } else {
                                             drawerSlide
@@ -3522,7 +3527,7 @@ fun PlayerScreen(
                             color = MsColors.TextPrimary,
                             modifier = Modifier.weight(1f),
                         )
-                        if (mode == PlayerSheet.SUBS) {
+                        if (isSplitSheet) {
                             PlayerIconButton(
                                 icon = Icons.Filled.OpenInFull,
                                 contentDescription = "Expand player",
