@@ -90,9 +90,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import com.moon.moonstream.ui.screens.LoginScreen
 import com.moon.moonstream.ui.screens.LogsScreen
@@ -414,7 +412,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         screenSwitching = true
         // Matches the slide below: the pill keeps its cheap tint for the
         // whole switch and gets its blur back when the slide lands.
-        delay(if (reducedMotion) 180 else 320)
+        delay(if (reducedMotion) 150 else 220)
         screenSwitching = false
     }
 
@@ -461,61 +459,24 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             AnimatedContent(
                 targetState = current,
                 transitionSpec = {
-                    // Directional slide, WhatsApp style (moon's 2026-11-09,
-                    // his WhatsApp video): BOTH screens move. The new one
-                    // slides in from the side the navigation points to, and
-                    // the old one slides partway the other way and dims —
-                    // that parallax + dim is the "effect" that makes it
-                    // read as depth instead of a flat swap. 250ms so the
-                    // effect is actually visible (the old 165ms pure slide
-                    // was too fast to see). Only a slide + alpha fade —
-                    // no blur, no offscreen-heavy work — so it stays light
-                    // on the G96, and the pill already drops its blur
-                    // during a switch (screenSwitching).
+                    // Low-end fast switch (moon's 2026-12-11): only the
+                    // incoming screen animates and the old screen drops
+                    // immediately. Keeping both heavy screens composed,
+                    // fading and scaling them together lagged on the G96.
                     val dir = slideDir
-                    // Fluid iOS-style curve (moon's 2026-11-11 — "more
-                    // perfect like fluid"): a fast start and a long soft
-                    // landing, Apple's standard ease-out, instead of the
-                    // symmetric ease. 300ms normally; 170ms on a low-RAM
-                    // phone with the incoming scale fade dropped — scaling a
-                    // full-screen layer makes the GPU redraw it every frame,
-                    // which is the one thing the G96 can't do during a slide.
-                    val ms = if (reducedMotion) 170 else 300
+                    val ms = if (reducedMotion) 120 else 180
                     val ease = androidx.compose.animation.core.CubicBezierEasing(
                         0.32f, 0.72f, 0f, 1f,
                     )
                     if (dir == 0) {
-                        // No direction to respect (tab replaced by itself):
-                        // a short fade only.
-                        fadeIn(tween(if (reducedMotion) 80 else 120, easing = ease)) togetherWith
+                        fadeIn(tween(ms, easing = ease)) togetherWith
                             ExitTransition.None
                     } else {
-                        val spec = tween<IntOffset>(ms, easing = ease)
-                        val fadeSpec = tween<Float>(ms, easing = ease)
-                        val enter = slideInHorizontally(
-                            initialOffsetX = { fullWidth -> dir * fullWidth },
-                            animationSpec = spec,
-                        ) + fadeIn(fadeSpec) +
-                            if (reducedMotion) {
-                                androidx.compose.animation.EnterTransition.None
-                            } else {
-                                // Barely-there zoom on arrival: the incoming
-                                // screen starts 4% small and settles, which is
-                                // what makes the swap read as depth rather
-                                // than a flat sheet.
-                                androidx.compose.animation.scaleIn(
-                                    initialScale = 0.96f,
-                                    animationSpec = tween(ms, easing = ease),
-                                )
-                            }
-                        val exit = slideOutHorizontally(
-                            // Outgoing travels a third of the width and dims
-                            // (iOS/WhatsApp parallax), so the two screens
-                            // overlap instead of one flying fully off.
-                            targetOffsetX = { fullWidth -> -dir * fullWidth / 3 },
-                            animationSpec = spec,
-                        ) + fadeOut(fadeSpec)
-                        enter togetherWith exit
+                        slideInHorizontally(
+                            initialOffsetX = { fullWidth -> dir * fullWidth / 3 },
+                            animationSpec = tween(ms, easing = ease),
+                        ) + fadeIn(tween(ms, easing = ease)) togetherWith
+                            ExitTransition.None
                     }
                 },
                 label = "screenSwitch",

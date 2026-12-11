@@ -5085,7 +5085,7 @@ private fun UnlockSlider(
 
     Box(
         modifier = modifier
-            .fillMaxWidth(0.72f)
+            .width(240.dp)
             .height(56.dp)
             .onSizeChanged { widthPx = it.width.toFloat() }
             // Same translucent-white pill as the seekbar section and
@@ -5095,7 +5095,7 @@ private fun UnlockSlider(
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         val maxSlide = (widthPx - thumbPx - 8.dp.toPx()).coerceAtLeast(0f)
-                        if (maxSlide > 0 && offsetX >= maxSlide * 0.75f) onUnlock()
+                        if (maxSlide > 0 && offsetX >= maxSlide * 0.65f) onUnlock()
                         offsetX = 0f
                     },
                     onDragCancel = { offsetX = 0f },
