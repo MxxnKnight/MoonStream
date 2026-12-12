@@ -178,7 +178,7 @@ fun MsOutlinePill(
         modifier = modifier,
         enabled = enabled,
         colors = ButtonDefaults.buttonColors(
-            containerColor = Color(0xFF1C1C1E),
+            containerColor = Color(0xFF1B1F27),
             contentColor = MsColors.Accent,
             disabledContainerColor = Color(0xFF1C1C1E),
             disabledContentColor = MsColors.TextSecondary,
@@ -735,7 +735,7 @@ fun MsSheetContent(title: String, scrollable: Boolean = false, body: @Composable
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp)
-            .padding(bottom = 32.dp)
+            .padding(bottom = 24.dp)
             .unfocusOnTapOutside()
             .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -745,6 +745,7 @@ fun MsSheetContent(title: String, scrollable: Boolean = false, body: @Composable
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MsColors.TextPrimary,
+            modifier = Modifier.padding(end = 44.dp),
         )
         body()
     }
@@ -1709,7 +1710,7 @@ fun IosBottomSheet(
         modifier = modifier,
         containerColor = Color(0xFF1C1C1E),
         contentColor = Color.White,
-        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         dragHandle = {
             // Full-width grab strip: hold the top bar and drag down to
             // close (moon's 2026-11-21). ~80dp of downward drag closes
@@ -1747,7 +1748,27 @@ fun IosBottomSheet(
             }
         },
     ) {
-        content()
+        Box(modifier = Modifier.fillMaxWidth()) {
+            content()
+            Surface(
+                onClick = { closeFromHandle() },
+                shape = CircleShape,
+                color = Color(0xFF2A303B),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 16.dp, top = 2.dp)
+                    .size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "×",
+                        color = Color(0xFFDBE4EF),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+        }
     }
 }
 

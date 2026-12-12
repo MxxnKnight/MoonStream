@@ -272,7 +272,7 @@ fun MetadataFixSheet(
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxHeight(),
+        modifier = Modifier.fillMaxHeight(0.92f),
     ) {
         // Full-tall sheet (moon's 2026-11-16): the results area takes the
         // free space (weight) so the action buttons stay pinned at the
@@ -295,6 +295,7 @@ fun MetadataFixSheet(
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 color = MsColors.TextPrimary,
+                modifier = Modifier.padding(end = 44.dp),
             )
             // Original filename + caption (moon's 2026-11-15): in LINK
             // mode the header showed only a generic help sentence, so he
