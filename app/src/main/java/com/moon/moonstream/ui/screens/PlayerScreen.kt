@@ -61,9 +61,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -4351,63 +4353,80 @@ private fun SubtitleIcon(color: Color) {
     }
 }
 
-/** Lucide-style repeat icon with A B in the middle. */
+/** mpvRx-style A-B loop icon: overlapping circles with A and B inside. */
 @Composable
 private fun AbLoopIcon(color: Color) {
     Box(
-        modifier = Modifier.width(30.dp).height(26.dp),
+        modifier = Modifier.width(34.dp).height(28.dp),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val sx = size.width / 24f
-            val sy = size.height / 24f
-            fun point(x: Float, y: Float) = Offset(x * sx, y * sy)
-            val stroke = Stroke(
-                width = 2.2.dp.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round,
-            )
-            val paths = listOf(
-                Path().apply {
-                    moveTo(point(17f, 2f).x, point(17f, 2f).y)
-                    lineTo(point(21f, 6f).x, point(21f, 6f).y)
-                    lineTo(point(17f, 10f).x, point(17f, 10f).y)
-                },
-                Path().apply {
-                    moveTo(point(3f, 11f).x, point(3f, 11f).y)
-                    lineTo(point(3f, 10f).x, point(3f, 10f).y)
-                    cubicTo(
-                        point(3f, 7.8f).x, point(3f, 7.8f).y,
-                        point(4.8f, 6f).x, point(4.8f, 6f).y,
-                        point(7f, 6f).x, point(7f, 6f).y,
-                    )
-                    lineTo(point(21f, 6f).x, point(21f, 6f).y)
-                },
-                Path().apply {
-                    moveTo(point(7f, 22f).x, point(7f, 22f).y)
-                    lineTo(point(3f, 18f).x, point(3f, 18f).y)
-                    lineTo(point(7f, 14f).x, point(7f, 14f).y)
-                },
-                Path().apply {
-                    moveTo(point(21f, 13f).x, point(21f, 13f).y)
-                    lineTo(point(21f, 14f).x, point(21f, 14f).y)
-                    cubicTo(
-                        point(21f, 16.2f).x, point(21f, 16.2f).y,
-                        point(19.2f, 18f).x, point(19.2f, 18f).y,
-                        point(17f, 18f).x, point(17f, 18f).y,
-                    )
-                    lineTo(point(3f, 18f).x, point(3f, 18f).y)
-                },
-            )
-            paths.forEach { path ->
-                drawPath(path = path, color = color, style = stroke)
+            val radius = size.height * 0.40f
+            val centerY = size.height / 2f
+            val centerA = Offset(size.width / 2f - radius * 0.48f, centerY)
+            val centerB = Offset(size.width / 2f + radius * 0.48f, centerY)
+            val pathA = Path().apply {
+                addOval(
+                    androidx.compose.ui.geometry.Rect(
+                        left = centerA.x - radius,
+                        top = centerA.y - radius,
+                        right = centerA.x + radius,
+                        bottom = centerA.y + radius,
+                    ),
+                )
             }
+            val pathB = Path().apply {
+                addOval(
+                    androidx.compose.ui.geometry.Rect(
+                        left = centerB.x - radius,
+                        top = centerB.y - radius,
+                        right = centerB.x + radius,
+                        bottom = centerB.y + radius,
+                    ),
+                )
+            }
+            val overlap = Path().apply {
+                op(pathA, pathB, PathOperation.Intersect)
+            }
+            clipPath(overlap) {
+                var x = -size.height
+                while (x < size.width + size.height) {
+                    drawLine(
+                        color = color.copy(alpha = color.alpha * 0.75f),
+                        start = Offset(x, 0f),
+                        end = Offset(x + size.height, size.height),
+                        strokeWidth = 1.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
+                    x += 3.2.dp.toPx()
+                }
+            }
+            drawCircle(
+                color = color,
+                center = centerA,
+                radius = radius,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+            drawCircle(
+                color = color,
+                center = centerB,
+                radius = radius,
+                style = Stroke(width = 2.dp.toPx()),
+            )
         }
         Text(
-            text = "AB",
+            text = "A",
             color = color,
-            fontSize = 7.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
+            modifier = Modifier.offset(x = (-8).dp),
+        )
+        Text(
+            text = "B",
+            color = color,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.offset(x = 8.dp),
         )
     }
 }
