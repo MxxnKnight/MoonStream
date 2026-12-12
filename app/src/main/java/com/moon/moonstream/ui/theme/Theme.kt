@@ -112,37 +112,46 @@ val Redaction35 = FontFamily(
 
 // Subtitle typefaces (moon's 2026-11-18): preview families for the
 // player's subtitle font picker. Single-weight families — the
-// picker buttons show the actual subtitle weight.
+// picker buttons show the selected Regular/Bold subtitle weight.
 val NotoSerif = FontFamily(
-    Font(R.font.noto_serif_semibold, FontWeight.SemiBold),
+    Font(R.font.noto_serif_regular, FontWeight.Normal),
+    Font(R.font.noto_serif_bold, FontWeight.Bold),
 )
 
 val Manjari = FontFamily(
+    Font(R.font.manjari_regular, FontWeight.Normal),
     Font(R.font.manjari_bold, FontWeight.Bold),
 )
 
 val Poppins = FontFamily(
-    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_bold, FontWeight.Bold),
 )
 
 val Montserrat = FontFamily(
-    Font(R.font.montserrat_semibold, FontWeight.SemiBold),
+    Font(R.font.montserrat_regular, FontWeight.Normal),
+    Font(R.font.montserrat_bold, FontWeight.Bold),
 )
 
 val BalooChettan2 = FontFamily(
+    Font(R.font.baloo_chettan2_regular, FontWeight.Normal),
     Font(R.font.baloo_chettan2_bold, FontWeight.Bold),
 )
 
 val Chilanka = FontFamily(
     Font(R.font.chilanka_regular, FontWeight.Normal),
+    // Chilanka ships one weight; Android synthesizes bold for subtitles.
+    Font(R.font.chilanka_regular, FontWeight.Bold),
 )
 
 val Gayathri = FontFamily(
+    Font(R.font.gayathri_regular, FontWeight.Normal),
     Font(R.font.gayathri_bold, FontWeight.Bold),
 )
 
 val AnekMalayalam = FontFamily(
-    Font(R.font.anek_malayalam_semibold, FontWeight.SemiBold),
+    Font(R.font.anek_malayalam_regular, FontWeight.Normal),
+    Font(R.font.anek_malayalam_bold, FontWeight.Bold),
 )
 
 /** Public extension: apply Doto display font to any TextStyle. */

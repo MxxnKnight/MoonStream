@@ -484,14 +484,27 @@ fun PlayerScreen(
     }
     // Subtitle typeface (moon's 2026-11-18): GLOBAL, not per-title.
     var subFont by remember { mutableStateOf(SubDelayPrefs.getFont(context)) }
-    // Loaded once per font pick — getFont reads the file each call.
-    val subTypeface = remember(subFont) {
-        subtitleTypefaceRes(subFont)?.let { res ->
+    var subFontBold by remember {
+        mutableStateOf(SubDelayPrefs.getFontBold(context))
+    }
+    // Loaded once per font/weight pick — getFont reads the file each call.
+    val subTypeface = remember(subFont, subFontBold) {
+        val loaded = subtitleTypefaceRes(subFont, subFontBold)?.let { res ->
             try {
                 ResourcesCompat.getFont(context, res)
             } catch (e: Exception) {
                 null
             }
+        }
+        when {
+            loaded != null && subFont == "chilanka" && subFontBold ->
+                android.graphics.Typeface.create(
+                    loaded,
+                    android.graphics.Typeface.BOLD,
+                )
+            loaded != null -> loaded
+            subFontBold -> android.graphics.Typeface.DEFAULT_BOLD
+            else -> android.graphics.Typeface.DEFAULT
         }
     }
 
@@ -519,7 +532,7 @@ fun PlayerScreen(
     // Re-apply when the view arrives or any appearance pref changes.
     LaunchedEffect(
         playerViewRef, subTextSize, subStrokeOn, subTextColor, subStrokeColor,
-        subPosition, subFont
+        subPosition, subFont, subFontBold
     ) {
         applySubtitleStyle()
     }
@@ -2377,7 +2390,7 @@ fun PlayerScreen(
             .background(Color.Black)
             .pointerInput(
                 sheet, controlsLocked, showTrimPanel, subsPanelMounted,
-                trimPanelMounted, holdToSpeed, holdSpeed,
+                splitSheet, trimPanelMounted, holdToSpeed, holdSpeed,
             ) {
                 // Custom tap detection (moon's 2026-11-16): the stock
                 // detectTapGestures only counts two taps as a double-tap
@@ -2391,10 +2404,16 @@ fun PlayerScreen(
                 // extra tap cannot fall through as a UI-toggle single tap.
                 awaitEachGesture {
                     val firstDown = awaitFirstDown()
-                    // While a split layout is open or animating, only its
-                    // own controls act on the player side; taps elsewhere
-                    // do nothing.
-                    if (subsPanelMounted || trimPanelMounted) return@awaitEachGesture
+                    // Subtitle split keeps pause/double-tap seek on the
+                    // shrunk player (moon's 2026-12-12 ask). Other split
+                    // layouts and taps over the panel do nothing here.
+                    val subtitleSplit = subsPanelMounted &&
+                        splitSheet == PlayerSheet.SUBS
+                    val stageWidthPx = size.width - 360.dp.toPx()
+                    if (trimPanelMounted ||
+                        (subsPanelMounted && !subtitleSplit) ||
+                        (subtitleSplit && firstDown.position.x >= stageWidthPx)
+                    ) return@awaitEachGesture
                     if (controlsLocked) {
                         waitForUpOrCancellation() ?: return@awaitEachGesture
                         // Locked: tap reveals the slide-to-unlock pill at
@@ -2465,8 +2484,9 @@ fun PlayerScreen(
                         if (abExpanded || screenshotExpanded) {
                             abExpanded = false
                             if (screenshotExpanded) toggleScreenshotExpanded()
-                        } else {
-                            // Lone tap: toggle the controls.
+                        } else if (!subtitleSplit) {
+                            // Lone tap: toggle the controls. In subtitle
+                            // split, keep pause visible.
                             controlsVisible = !controlsVisible
                         }
                         return@awaitEachGesture
@@ -2479,7 +2499,11 @@ fun PlayerScreen(
                     // outer thirds still seek. Off = the old halves,
                     // unchanged.
                     val tapX = secondUp.position.x
-                    if (dtCenterPause && tapX >= size.width / 3 && tapX < size.width * 2 / 3) {
+                    val tapWidth = if (subtitleSplit) stageWidthPx
+                        else size.width.toFloat()
+                    if (dtCenterPause && tapX >= tapWidth / 3 &&
+                        tapX < tapWidth * 2 / 3
+                    ) {
                         val wasPlaying = player.isPlaying
                         if (wasPlaying) player.pause() else player.play()
                         return@awaitEachGesture
@@ -2487,8 +2511,8 @@ fun PlayerScreen(
                     // Continuous tap-seek: the first two taps seek 10s,
                     // then every extra tap within the window adds another
                     // 10s — 3 taps = 20s, 4 taps = 30s, and so on.
-                    val forward = if (dtCenterPause) tapX >= size.width * 2 / 3
-                        else tapX > size.width / 2
+                    val forward = if (dtCenterPause) tapX >= tapWidth * 2 / 3
+                        else tapX > tapWidth / 2
                     var totalSecs = 10
                     var targetPos = (player.currentPosition +
                         if (forward) totalSecs * 1000L else -totalSecs * 1000L)
@@ -2506,10 +2530,10 @@ fun PlayerScreen(
                         val extraUp = waitForUpOrCancellation() ?: break
                         val extraX = extraUp.position.x
                         val extraForward = when {
-                            dtCenterPause && extraX < size.width / 3 -> false
-                            dtCenterPause && extraX >= size.width * 2 / 3 -> true
+                            dtCenterPause && extraX < tapWidth / 3 -> false
+                            dtCenterPause && extraX >= tapWidth * 2 / 3 -> true
                             dtCenterPause -> null
-                            else -> extraX > size.width / 2
+                            else -> extraX > tapWidth / 2
                         }
                         // A centre tap ends the seek chain without
                         // toggling the controls or pausing by accident.
@@ -2573,7 +2597,10 @@ fun PlayerScreen(
                     }
                 }
             }
-            .pointerInput(sheet, controlsLocked, showTrimPanel, subsPanelMounted, trimPanelMounted) {
+            .pointerInput(
+                sheet, controlsLocked, showTrimPanel, subsPanelMounted,
+                splitSheet, trimPanelMounted,
+            ) {
                 // Horizontal swipes: seek (moon's pick 2026-11-10). A full
                 // screen-width swipe moves 90s — small drags nudge a few
                 // seconds, big drags jump. The target time shows live in
@@ -2583,29 +2610,43 @@ fun PlayerScreen(
                 // (moon's bug 2026-11-10).
                 var accPx = 0f
                 var startMs = 0L
+                var dragAllowed = false
                 detectHorizontalDragGestures(
-                    onDragStart = {
+                    onDragStart = { offset ->
+                        val subtitleSplit = subsPanelMounted &&
+                            splitSheet == PlayerSheet.SUBS
+                        dragAllowed = !controlsLocked && !showTrimPanel &&
+                            !trimPanelMounted &&
+                            (!subsPanelMounted ||
+                                (subtitleSplit &&
+                                    offset.x < size.width - 360.dp.toPx()))
                         accPx = 0f
                         startMs = player.currentPosition
-                        swipeSeekPreview = startMs to 0L
+                        swipeSeekPreview =
+                            if (dragAllowed) startMs to 0L else null
                     },
                     onDragEnd = {
                         val target = swipeSeekPreview?.first
                         swipeSeekPreview = null
-                        if (target != null && sheet == null && !subsPanelMounted &&
-                            !trimPanelMounted && !controlsLocked && !showTrimPanel
-                        ) {
+                        if (target != null && dragAllowed) {
                             player.seekTo(target)
                         }
+                        dragAllowed = false
                     },
-                    onDragCancel = { swipeSeekPreview = null },
+                    onDragCancel = {
+                        swipeSeekPreview = null
+                        dragAllowed = false
+                    },
                 ) { change, dragAmount ->
-                    if (sheet == null && !subsPanelMounted && !trimPanelMounted &&
-                        !controlsLocked && !showTrimPanel
-                    ) {
+                    if (dragAllowed) {
                         change.consume()
                         accPx += dragAmount
-                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        val widthPx = (
+                            if (subsPanelMounted &&
+                                splitSheet == PlayerSheet.SUBS
+                            ) size.width - 360.dp.toPx()
+                            else size.width.toFloat()
+                            ).coerceAtLeast(1f)
                         val target = (startMs + (accPx / widthPx * 90_000f).toLong())
                             .coerceIn(0L, player.duration.coerceAtLeast(0L))
                         swipeSeekPreview = target to (target - startMs)
@@ -2633,9 +2674,24 @@ fun PlayerScreen(
                         (if (trimPanelMounted) trimPanelPx else 0)
                 val finalStageWidth =
                     (constraints.maxWidth - finalReservedPx).coerceAtLeast(0)
+                // Subtitle preview must be a scaled copy of fullscreen,
+                // including Fit/Stretch/Zoom geometry. Using the video
+                // aspect here made every preview look like Fit, so the
+                // subtitle position changed after closing in Zoom/Stretch.
+                // Other split panels keep the larger video-shaped stage.
+                val subtitleSplit = subsPanelMounted &&
+                    splitSheet == PlayerSheet.SUBS
                 val targetHeight = minOf(
                     constraints.maxHeight,
-                    (finalStageWidth / videoAspectRatio).roundToInt(),
+                    if (subtitleSplit && constraints.maxWidth > 0) {
+                        (
+                            finalStageWidth.toFloat() *
+                                constraints.maxHeight /
+                                constraints.maxWidth
+                            ).roundToInt()
+                    } else {
+                        (finalStageWidth / videoAspectRatio).roundToInt()
+                    },
                 )
                 val stageHeight = (
                     constraints.maxHeight +
@@ -2710,8 +2766,12 @@ fun PlayerScreen(
         if (controlsVisible && !controlsLocked && !isBuffering) {
             PlayerCenterTransport(
                 isPlaying = isPlaying,
-                enabled = !showTrimPanel && !subsPanelMounted,
-                subsAlpha = 1f - subsPanelProgress.value.coerceIn(0f, 1f),
+                enabled = !showTrimPanel &&
+                    (!subsPanelMounted || splitSheet == PlayerSheet.SUBS),
+                showSeekButtons = !subsPanelMounted,
+                subsAlpha = if (
+                    subsPanelMounted && splitSheet == PlayerSheet.SUBS
+                ) 1f else 1f - subsPanelProgress.value.coerceIn(0f, 1f),
                 trimAlpha = 1f - trimPanelProgress.value.coerceIn(0f, 1f),
                 onBack10 = {
                     player.seekTo((player.currentPosition - 10_000).coerceAtLeast(0L))
@@ -2728,7 +2788,9 @@ fun PlayerScreen(
 
         // Bottom cluster (mpvex-style): corner button clusters above the
         // seekbar, seekbar pinned to the bottom edge with monospace timers.
-        if (controlsVisible && !controlsLocked) {
+        if (controlsVisible && !controlsLocked &&
+            !(subsPanelMounted && splitSheet == PlayerSheet.SUBS)
+        ) {
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -3789,9 +3851,15 @@ fun PlayerScreen(
                                 }
                                 SubtitleFontPicker(
                                     selected = subFont,
+                                    bold = subFontBold,
                                     onSelect = { fontId ->
                                         subFont = fontId
                                         SubDelayPrefs.setFont(context, fontId)
+                                        applySubtitleStyle()
+                                    },
+                                    onBoldChange = { bold ->
+                                        subFontBold = bold
+                                        SubDelayPrefs.setFontBold(context, bold)
                                         applySubtitleStyle()
                                     },
                                 )
@@ -5203,18 +5271,25 @@ private fun UnlockSlider(
 /** Subtitle typeface id -> bundled font resource. "system" (and any
  *  unknown id) is null: the SubtitleView keeps its default, which is
  *  the system font. */
-private fun subtitleTypefaceRes(fontId: String): Int? = when (fontId) {
-    "inter" -> R.font.inter_semibold
-    "poppins" -> R.font.poppins_semibold
-    "montserrat" -> R.font.montserrat_semibold
-    "serif" -> R.font.noto_serif_semibold
-    "malayalam" -> R.font.manjari_bold
-    "baloo" -> R.font.baloo_chettan2_bold
-    "chilanka" -> R.font.chilanka_regular
-    "gayathri" -> R.font.gayathri_bold
-    "anek" -> R.font.anek_malayalam_semibold
-    else -> null
-}
+private fun subtitleTypefaceRes(fontId: String, bold: Boolean): Int? =
+    when (fontId) {
+        "inter" -> if (bold) R.font.inter_bold else R.font.inter_regular
+        "poppins" -> if (bold) R.font.poppins_bold else R.font.poppins_regular
+        "montserrat" ->
+            if (bold) R.font.montserrat_bold else R.font.montserrat_regular
+        "serif" ->
+            if (bold) R.font.noto_serif_bold else R.font.noto_serif_regular
+        "malayalam" -> if (bold) R.font.manjari_bold else R.font.manjari_regular
+        "baloo" ->
+            if (bold) R.font.baloo_chettan2_bold
+            else R.font.baloo_chettan2_regular
+        "chilanka" -> R.font.chilanka_regular
+        "gayathri" -> if (bold) R.font.gayathri_bold else R.font.gayathri_regular
+        "anek" ->
+            if (bold) R.font.anek_malayalam_bold
+            else R.font.anek_malayalam_regular
+        else -> null
+    }
 
 /** Preview family for the font picker buttons. */
 private fun subtitleFontFamily(fontId: String): FontFamily = when (fontId) {
@@ -5234,7 +5309,9 @@ private fun subtitleFontFamily(fontId: String): FontFamily = when (fontId) {
 @Composable
 private fun SubtitleFontPicker(
     selected: String,
+    bold: Boolean,
     onSelect: (String) -> Unit,
+    onBoldChange: (Boolean) -> Unit,
 ) {
     val fonts = listOf(
         "system" to "System",
@@ -5259,6 +5336,24 @@ private fun SubtitleFontPicker(
             color = MsColors.TextPrimary,
         )
         Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SheetOptionBtn(
+                "Regular",
+                !bold,
+                fontWeight = FontWeight.Normal,
+                modifier = Modifier.weight(1f),
+            ) { onBoldChange(false) }
+            SheetOptionBtn(
+                "Bold",
+                bold,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            ) { onBoldChange(true) }
+        }
+        Spacer(Modifier.height(8.dp))
         fonts.chunked(2).forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Spacer(Modifier.height(8.dp))
             Row(
@@ -5270,6 +5365,7 @@ private fun SubtitleFontPicker(
                         fontId,
                         label,
                         selected == fontId,
+                        bold,
                         Modifier.weight(1f),
                     ) { onSelect(fontId) }
                 }
@@ -5283,12 +5379,14 @@ private fun FontOptionBtn(
     fontId: String,
     label: String,
     selected: Boolean,
+    bold: Boolean,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     SheetOptionBtn(
         label, selected,
         fontFamily = subtitleFontFamily(fontId),
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
         modifier = modifier,
         onClick = onClick,
     )
@@ -5300,6 +5398,7 @@ private fun SheetOptionBtn(
     label: String,
     selected: Boolean,
     fontFamily: FontFamily? = null,
+    fontWeight: FontWeight? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -5317,6 +5416,7 @@ private fun SheetOptionBtn(
             color = if (selected) Color.Black else MsColors.TextPrimary,
             style = MaterialTheme.typography.bodyMedium,
             fontFamily = fontFamily,
+            fontWeight = fontWeight,
         )
     }
 }
@@ -5435,6 +5535,7 @@ private fun PlayerTopBar(
 private fun PlayerCenterTransport(
     isPlaying: Boolean,
     enabled: Boolean,
+    showSeekButtons: Boolean = true,
     subsAlpha: Float,
     trimAlpha: Float,
     onBack10: () -> Unit,
@@ -5447,7 +5548,7 @@ private fun PlayerCenterTransport(
             .graphicsLayer { alpha = subsAlpha },
     ) {
         val seekCenterY = maxHeight / 2 - 26.dp
-        PlayerIconButton(
+        if (showSeekButtons) PlayerIconButton(
             icon = Icons.Filled.FastRewind,
             contentDescription = "Back 10s",
             onClick = onBack10,
@@ -5476,7 +5577,7 @@ private fun PlayerCenterTransport(
                 )
             }
         }
-        PlayerIconButton(
+        if (showSeekButtons) PlayerIconButton(
             icon = Icons.Filled.FastForward,
             contentDescription = "Forward 10s",
             onClick = onForward10,

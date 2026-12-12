@@ -71,4 +71,12 @@ object SubDelayPrefs {
     fun setFont(ctx: Context, fontId: String) {
         prefs(ctx).edit().putString("sub_font", fontId).apply()
     }
+
+    /** Global subtitle weight. Bold preserves the previous look. */
+    fun getFontBold(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("sub_font_bold", true)
+
+    fun setFontBold(ctx: Context, bold: Boolean) {
+        prefs(ctx).edit().putBoolean("sub_font_bold", bold).apply()
+    }
 }
