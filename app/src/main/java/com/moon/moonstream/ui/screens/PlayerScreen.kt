@@ -2815,6 +2815,7 @@ fun PlayerScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PlayerIconButton(
                             icon = Icons.Filled.ClosedCaption,
+                            subtitleIcon = true,
                             contentDescription = "Subtitles",
                             onClick = { openTrackSheet(PlayerSheet.SUBS) },
                             enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
@@ -4323,6 +4324,33 @@ private fun AnimatedSeekChevrons(
     }
 }
 
+/** Simple subtitle outline icon chosen from the 2026-12-12 preview. */
+@Composable
+private fun SubtitleIcon(color: Color) {
+    Canvas(modifier = Modifier.size(24.dp)) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val stroke = Stroke(
+            width = 1.9.dp.toPx(),
+            cap = StrokeCap.Round,
+            join = StrokeJoin.Round,
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(3f * sx, 5f * sy),
+            size = androidx.compose.ui.geometry.Size(18f * sx, 14f * sy),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                3f * sx,
+                3f * sy,
+            ),
+            style = stroke,
+        )
+        drawLine(color, Offset(7f * sx, 12f * sy), Offset(11f * sx, 12f * sy), stroke.width, StrokeCap.Round)
+        drawLine(color, Offset(13f * sx, 12f * sy), Offset(17f * sx, 12f * sy), stroke.width, StrokeCap.Round)
+        drawLine(color, Offset(7f * sx, 15.5f * sy), Offset(14f * sx, 15.5f * sy), stroke.width, StrokeCap.Round)
+    }
+}
+
 /** Lucide-style repeat icon with A B in the middle. */
 @Composable
 private fun AbLoopIcon(color: Color) {
@@ -4454,6 +4482,7 @@ private fun PlayerExpandablePill(
 @Composable
 private fun PlayerIconButton(
     icon: ImageVector,
+    subtitleIcon: Boolean = false,
     contentDescription: String,
     onClick: () -> Unit,
     size: Dp = 45.dp,
@@ -4475,13 +4504,18 @@ private fun PlayerIconButton(
         modifier = modifier.size(size).playerPressScale(),
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Icon(
-                icon,
-                contentDescription = contentDescription,
-                tint = if (active) MsColors.Accent
-                    else Color.White.copy(alpha = if (enabled) 1f else 0.35f),
-                modifier = Modifier.size(iconSize),
-            )
+            val tint = if (active) MsColors.Accent
+                else Color.White.copy(alpha = if (enabled) 1f else 0.35f)
+            if (subtitleIcon) {
+                SubtitleIcon(tint)
+            } else {
+                Icon(
+                    icon,
+                    contentDescription = contentDescription,
+                    tint = tint,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
         }
     }
 }
