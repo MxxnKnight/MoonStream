@@ -70,9 +70,10 @@ object SubDelayPrefs {
             // Removed display/decorative choices migrate to the closest
             // subtitle-proven sans instead of silently becoming System.
             "poppins" -> "roboto"
-            "montserrat" -> "open"
-            "serif" -> "noto"
-            "baloo", "chilanka" -> "malayalam"
+            "montserrat", "open" -> "ubuntu"
+            "noto" -> "roboto"
+            "lato" -> "pt"
+            "chilanka" -> "baloo"
             null -> "system"
             else -> saved
         }

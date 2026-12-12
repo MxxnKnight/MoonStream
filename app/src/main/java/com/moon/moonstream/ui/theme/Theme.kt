@@ -118,19 +118,29 @@ val Roboto = FontFamily(
     Font(R.font.roboto_bold, FontWeight.Bold),
 )
 
-val NotoSans = FontFamily(
-    Font(R.font.noto_sans_regular, FontWeight.Normal),
-    Font(R.font.noto_sans_bold, FontWeight.Bold),
+val Ubuntu = FontFamily(
+    Font(R.font.ubuntu_regular, FontWeight.Normal),
+    Font(R.font.ubuntu_bold, FontWeight.Bold),
 )
 
-val OpenSans = FontFamily(
-    Font(R.font.open_sans_regular, FontWeight.Normal),
-    Font(R.font.open_sans_bold, FontWeight.Bold),
+val RobotoCondensed = FontFamily(
+    Font(R.font.roboto_condensed_regular, FontWeight.Normal),
+    Font(R.font.roboto_condensed_bold, FontWeight.Bold),
 )
 
-val Lato = FontFamily(
-    Font(R.font.lato_regular, FontWeight.Normal),
-    Font(R.font.lato_bold, FontWeight.Bold),
+val PtSans = FontFamily(
+    Font(R.font.pt_sans_regular, FontWeight.Normal),
+    Font(R.font.pt_sans_bold, FontWeight.Bold),
+)
+
+val NotoSerif = FontFamily(
+    Font(R.font.noto_serif_regular, FontWeight.Normal),
+    Font(R.font.noto_serif_bold, FontWeight.Bold),
+)
+
+val NunitoSans = FontFamily(
+    Font(R.font.nunito_sans_regular, FontWeight.Normal),
+    Font(R.font.nunito_sans_bold, FontWeight.Bold),
 )
 
 val NotoSansMalayalam = FontFamily(
@@ -151,6 +161,11 @@ val Gayathri = FontFamily(
 val AnekMalayalam = FontFamily(
     Font(R.font.anek_malayalam_regular, FontWeight.Normal),
     Font(R.font.anek_malayalam_bold, FontWeight.Bold),
+)
+
+val BalooChettan = FontFamily(
+    Font(R.font.baloo_chettan_regular, FontWeight.Normal),
+    Font(R.font.baloo_chettan_bold, FontWeight.Bold),
 )
 
 /** Public extension: apply Doto display font to any TextStyle. */
