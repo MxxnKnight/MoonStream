@@ -113,35 +113,34 @@ val Redaction35 = FontFamily(
 // Subtitle typefaces (moon's 2026-11-18): preview families for the
 // player's subtitle font picker. Single-weight families — the
 // picker buttons show the selected Regular/Bold subtitle weight.
-val NotoSerif = FontFamily(
-    Font(R.font.noto_serif_regular, FontWeight.Normal),
-    Font(R.font.noto_serif_bold, FontWeight.Bold),
+val Roboto = FontFamily(
+    Font(R.font.roboto_regular, FontWeight.Normal),
+    Font(R.font.roboto_bold, FontWeight.Bold),
+)
+
+val NotoSans = FontFamily(
+    Font(R.font.noto_sans_regular, FontWeight.Normal),
+    Font(R.font.noto_sans_bold, FontWeight.Bold),
+)
+
+val OpenSans = FontFamily(
+    Font(R.font.open_sans_regular, FontWeight.Normal),
+    Font(R.font.open_sans_bold, FontWeight.Bold),
+)
+
+val Lato = FontFamily(
+    Font(R.font.lato_regular, FontWeight.Normal),
+    Font(R.font.lato_bold, FontWeight.Bold),
+)
+
+val NotoSansMalayalam = FontFamily(
+    Font(R.font.noto_sans_malayalam_regular, FontWeight.Normal),
+    Font(R.font.noto_sans_malayalam_bold, FontWeight.Bold),
 )
 
 val Manjari = FontFamily(
     Font(R.font.manjari_regular, FontWeight.Normal),
     Font(R.font.manjari_bold, FontWeight.Bold),
-)
-
-val Poppins = FontFamily(
-    Font(R.font.poppins_regular, FontWeight.Normal),
-    Font(R.font.poppins_bold, FontWeight.Bold),
-)
-
-val Montserrat = FontFamily(
-    Font(R.font.montserrat_regular, FontWeight.Normal),
-    Font(R.font.montserrat_bold, FontWeight.Bold),
-)
-
-val BalooChettan2 = FontFamily(
-    Font(R.font.baloo_chettan2_regular, FontWeight.Normal),
-    Font(R.font.baloo_chettan2_bold, FontWeight.Bold),
-)
-
-val Chilanka = FontFamily(
-    Font(R.font.chilanka_regular, FontWeight.Normal),
-    // Chilanka ships one weight; Android synthesizes bold for subtitles.
-    Font(R.font.chilanka_regular, FontWeight.Bold),
 )
 
 val Gayathri = FontFamily(

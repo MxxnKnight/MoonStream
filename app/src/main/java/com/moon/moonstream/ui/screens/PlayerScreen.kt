@@ -138,14 +138,14 @@ import com.moon.moonstream.ui.player.TdSubUri
 import com.moon.moonstream.ui.state.LanguagePrefs
 import com.moon.moonstream.R
 import com.moon.moonstream.ui.theme.AnekMalayalam
-import com.moon.moonstream.ui.theme.BalooChettan2
-import com.moon.moonstream.ui.theme.Chilanka
 import com.moon.moonstream.ui.theme.Gayathri
 import com.moon.moonstream.ui.theme.Inter
 import com.moon.moonstream.ui.theme.Manjari
-import com.moon.moonstream.ui.theme.Montserrat
-import com.moon.moonstream.ui.theme.NotoSerif
-import com.moon.moonstream.ui.theme.Poppins
+import com.moon.moonstream.ui.theme.Lato
+import com.moon.moonstream.ui.theme.NotoSans
+import com.moon.moonstream.ui.theme.NotoSansMalayalam
+import com.moon.moonstream.ui.theme.OpenSans
+import com.moon.moonstream.ui.theme.Roboto
 import com.moon.moonstream.ui.theme.MsColors
 import com.moon.moonstream.index.StremioIds
 import com.moon.moonstream.index.match.MetadataMatcher
@@ -496,15 +496,10 @@ fun PlayerScreen(
                 null
             }
         }
-        when {
-            loaded != null && subFont == "chilanka" && subFontBold ->
-                android.graphics.Typeface.create(
-                    loaded,
-                    android.graphics.Typeface.BOLD,
-                )
-            loaded != null -> loaded
-            subFontBold -> android.graphics.Typeface.DEFAULT_BOLD
-            else -> android.graphics.Typeface.DEFAULT
+        loaded ?: if (subFontBold) {
+            android.graphics.Typeface.DEFAULT_BOLD
+        } else {
+            android.graphics.Typeface.DEFAULT
         }
     }
 
@@ -5273,17 +5268,15 @@ private fun UnlockSlider(
  *  the system font. */
 private fun subtitleTypefaceRes(fontId: String, bold: Boolean): Int? =
     when (fontId) {
+        "roboto" -> if (bold) R.font.roboto_bold else R.font.roboto_regular
+        "noto" -> if (bold) R.font.noto_sans_bold else R.font.noto_sans_regular
+        "open" -> if (bold) R.font.open_sans_bold else R.font.open_sans_regular
+        "lato" -> if (bold) R.font.lato_bold else R.font.lato_regular
         "inter" -> if (bold) R.font.inter_bold else R.font.inter_regular
-        "poppins" -> if (bold) R.font.poppins_bold else R.font.poppins_regular
-        "montserrat" ->
-            if (bold) R.font.montserrat_bold else R.font.montserrat_regular
-        "serif" ->
-            if (bold) R.font.noto_serif_bold else R.font.noto_serif_regular
+        "noto_ml" ->
+            if (bold) R.font.noto_sans_malayalam_bold
+            else R.font.noto_sans_malayalam_regular
         "malayalam" -> if (bold) R.font.manjari_bold else R.font.manjari_regular
-        "baloo" ->
-            if (bold) R.font.baloo_chettan2_bold
-            else R.font.baloo_chettan2_regular
-        "chilanka" -> R.font.chilanka_regular
         "gayathri" -> if (bold) R.font.gayathri_bold else R.font.gayathri_regular
         "anek" ->
             if (bold) R.font.anek_malayalam_bold
@@ -5293,13 +5286,13 @@ private fun subtitleTypefaceRes(fontId: String, bold: Boolean): Int? =
 
 /** Preview family for the font picker buttons. */
 private fun subtitleFontFamily(fontId: String): FontFamily = when (fontId) {
+    "roboto" -> Roboto
+    "noto" -> NotoSans
+    "open" -> OpenSans
+    "lato" -> Lato
     "inter" -> Inter
-    "poppins" -> Poppins
-    "montserrat" -> Montserrat
-    "serif" -> NotoSerif
+    "noto_ml" -> NotoSansMalayalam
     "malayalam" -> Manjari
-    "baloo" -> BalooChettan2
-    "chilanka" -> Chilanka
     "gayathri" -> Gayathri
     "anek" -> AnekMalayalam
     else -> FontFamily.Default
@@ -5315,15 +5308,15 @@ private fun SubtitleFontPicker(
 ) {
     val fonts = listOf(
         "system" to "System",
+        "roboto" to "Roboto",
+        "noto" to "Noto Sans",
+        "open" to "Open Sans",
+        "lato" to "Lato",
         "inter" to "Inter",
-        "poppins" to "Poppins",
-        "montserrat" to "Montserrat",
-        "serif" to "Serif",
+        "noto_ml" to "Noto Malayalam",
         "malayalam" to "Manjari",
-        "baloo" to "Baloo",
-        "chilanka" to "Chilanka",
         "gayathri" to "Gayathri",
-        "anek" to "Anek",
+        "anek" to "Anek Malayalam",
     )
     Column(
         modifier = Modifier

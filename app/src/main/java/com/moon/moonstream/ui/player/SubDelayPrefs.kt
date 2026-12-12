@@ -66,7 +66,16 @@ object SubDelayPrefs {
      * a per-title tweak like delay or position (moon's 2026-11-18).
      */
     fun getFont(ctx: Context): String =
-        prefs(ctx).getString("sub_font", "system") ?: "system"
+        when (val saved = prefs(ctx).getString("sub_font", "system")) {
+            // Removed display/decorative choices migrate to the closest
+            // subtitle-proven sans instead of silently becoming System.
+            "poppins" -> "roboto"
+            "montserrat" -> "open"
+            "serif" -> "noto"
+            "baloo", "chilanka" -> "malayalam"
+            null -> "system"
+            else -> saved
+        }
 
     fun setFont(ctx: Context, fontId: String) {
         prefs(ctx).edit().putString("sub_font", fontId).apply()
