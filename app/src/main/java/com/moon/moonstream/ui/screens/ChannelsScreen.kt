@@ -236,53 +236,60 @@ fun ChannelsScreen(
     var showAddSheet by remember { mutableStateOf(false) }
 
     suspend fun reloadChannels(silent: Boolean = false) {
-        if (!silent) loading = true
+        if (!silent && channels.isEmpty()) loading = true
         try {
-            val backend = BackendProvider.backend
-            if (backend.authState.value != BackendAuthState.READY) {
-                channels = emptyList()
-                ChannelRowCache.rows = null
-                ChannelRowCache.version = -1
-                return
-            }
-            val list = backend.listChannels()
             val cfgDao = db.channelConfigDao()
-            val configs = cfgDao.all().associateBy { it.channelId }
-            val liveTitles = list.associate { it.id to it.title }
-            val result = mutableListOf<UiChannel>()
-            // Opt-in only: no auto-creation. Rows come from configs the user
-            // explicitly added (removed=false), joined with live titles.
-            for (cfg in configs.values) {
-                if (cfg.removed) continue
-                val liveTitle = liveTitles[cfg.channelId]
-                var cur = cfg
-                if (liveTitle != null && liveTitle != cfg.title) {
-                    cur = cfg.copy(title = liveTitle)
-                    cfgDao.upsert(cur)
-                }
-                val breakdown = db.mediaDao().breakdownByChannel(cur.channelId)
-                result.add(
-                    UiChannel(
-                        id = cur.channelId,
-                        title = cur.title,
-                        breakdown = breakdown,
-                        lastSyncedAt = cur.lastSyncedAt,
-                        isAnime = cur.isAnime,
-                        manualOnly = cur.manualOnly,
-                    ),
+            val configs = cfgDao.all().filter { !it.removed }
+
+            // Local-first: added channels and their counts are already in
+            // Room, so show them immediately. Do not wait for Telegram to
+            // list hundreds of chats, and do not clear rows just because
+            // the backend auth mirror has not caught up yet.
+            val localRows = configs.map { cfg ->
+                UiChannel(
+                    id = cfg.channelId,
+                    title = cfg.title,
+                    breakdown = db.mediaDao().breakdownByChannel(cfg.channelId),
+                    lastSyncedAt = cfg.lastSyncedAt,
+                    isAnime = cfg.isAnime,
+                    manualOnly = cfg.manualOnly,
                 )
             }
-            channels = result
-            ChannelRowCache.rows = result
+            channels = localRows
+            ChannelRowCache.rows = localRows
             ChannelRowCache.version = ScanUiState.channelListVersion.value
+            loading = false
+
+            // Refresh only the added channels' live titles in the background.
+            val backend = BackendProvider.backend
+            if (backend.authState.value == BackendAuthState.READY && localRows.isNotEmpty()) {
+                val liveTitles = backend.channelTitles(localRows.map { it.id })
+                if (liveTitles.isNotEmpty()) {
+                    var changed = false
+                    val refreshed = localRows.map { row ->
+                        val liveTitle = liveTitles[row.id]
+                        if (liveTitle != null && liveTitle != row.title) {
+                            changed = true
+                            cfgDao.get(row.id)?.let { cfg ->
+                                cfgDao.upsert(cfg.copy(title = liveTitle))
+                            }
+                            row.copy(title = liveTitle)
+                        } else {
+                            row
+                        }
+                    }
+                    if (changed) {
+                        channels = refreshed
+                        ChannelRowCache.rows = refreshed
+                    }
+                }
+            }
         } catch (e: Exception) {
-            // Only toast if we have nothing to show (moon's bug 2026-11-04:
-            // transient failure toasted even though retry succeeded seconds later).
-            if (channels.isNullOrEmpty() && ChannelRowCache.rows.isNullOrEmpty()) {
+            if (channels.isEmpty() && ChannelRowCache.rows.isNullOrEmpty()) {
                 MsToast.show("Couldn't load channels")
             }
         } finally {
-            if (!silent) loading = false
+            loading = false
         }
     }
 
@@ -295,6 +302,13 @@ fun ChannelsScreen(
             loading = false
         } else {
             reloadChannels()
+        }
+    }
+
+    val backendAuth by BackendProvider.backend.authState.collectAsState()
+    LaunchedEffect(backendAuth) {
+        if (backendAuth == BackendAuthState.READY && channels.isNotEmpty()) {
+            reloadChannels(silent = true)
         }
     }
 

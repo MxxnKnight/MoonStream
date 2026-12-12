@@ -11,6 +11,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import org.drinkless.tdlib.TdApi
 
@@ -43,32 +46,49 @@ class TdlibMoonStreamBackend(
 
     override suspend fun listChannels(): List<MsChannel> {
         return try {
-            // Fetch up to 500 chats
             val chatsResult = telegramManager.send(TdApi.GetChats(null, 500))
             if (chatsResult.isFailure) {
                 Log.e("TdlibBackend", "listChannels GetChats failed", chatsResult.exceptionOrNull())
                 return emptyList()
             }
-            val chatIds = chatsResult.getOrThrow().chatIds
-
-            val channels = mutableListOf<MsChannel>()
-            for (chatId in chatIds) {
-                val chatResult = telegramManager.send(TdApi.GetChat(chatId))
-                if (chatResult.isFailure) continue
-                val chat = chatResult.getOrThrow()
-                // Include supergroups that are channels and regular channels
-                val isChannel = when (val type = chat.type) {
-                    is TdApi.ChatTypeSupergroup -> type.isChannel
-                    else -> false
-                }
-                if (isChannel) {
-                    channels.add(MsChannel(id = chat.id, title = chat.title))
+            val chatIds = chatsResult.getOrThrow().chatIds.toList()
+            // Fetch chats in parallel batches. The old one-by-one loop could
+            // take a long time on accounts with hundreds of chats.
+            val chats = coroutineScope {
+                chatIds.chunked(32).flatMap { chunk ->
+                    chunk.map { chatId ->
+                        async { telegramManager.send(TdApi.GetChat(chatId)).getOrNull() }
+                    }.awaitAll()
                 }
             }
-            channels
+            chats.mapNotNull { chat ->
+                val type = chat?.type as? TdApi.ChatTypeSupergroup
+                if (chat != null && type?.isChannel == true) {
+                    MsChannel(id = chat.id, title = chat.title)
+                } else {
+                    null
+                }
+            }
         } catch (e: Exception) {
             Log.e("TdlibBackend", "listChannels exception", e)
             emptyList()
+        }
+    }
+
+    override suspend fun channelTitles(channelIds: List<Long>): Map<Long, String> {
+        if (channelIds.isEmpty()) return emptyMap()
+        return try {
+            coroutineScope {
+                channelIds.distinct().map { channelId ->
+                    async {
+                        val chat = telegramManager.send(TdApi.GetChat(channelId)).getOrNull()
+                        if (chat == null) null else channelId to chat.title
+                    }
+                }.awaitAll().filterNotNull().toMap()
+            }
+        } catch (e: Exception) {
+            Log.e("TdlibBackend", "channelTitles exception", e)
+            emptyMap()
         }
     }
 

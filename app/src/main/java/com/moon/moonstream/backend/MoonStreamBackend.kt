@@ -71,6 +71,9 @@ interface MoonStreamBackend {
      */
     suspend fun listChannels(): List<MsChannel>
 
+    /** Live titles for already-added channels only; avoids listing every chat. */
+    suspend fun channelTitles(channelIds: List<Long>): Map<Long, String> = emptyMap()
+
     /**
      * Up to [limit] file-bearing messages from [channelId], newest first,
      * starting *below* [fromMessageId] (pass 0 or Long.MAX_VALUE for the

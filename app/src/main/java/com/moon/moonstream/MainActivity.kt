@@ -219,31 +219,26 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
     // ScanService's own running flag, so a second start is ignored.
     var autoScanDone by remember { mutableStateOf(false) }
 
-    // Automatically install real backend whenever Telegram becomes Ready
+    // Auto-scan once Telegram is Ready. BackendProvider.init already
+    // installed the real backend; replacing it here created a second backend
+    // whose auth mirror briefly reported LOGGED_OUT, which could make the
+    // Channels screen clear its rows and miss the startup scan.
     LaunchedEffect(authState) {
-        if (authState is com.moon.moonstream.tdlib.AuthState.Ready) {
-            val realBackend = com.moon.moonstream.backend.TdlibMoonStreamBackend(
-                context = context.applicationContext,
-                telegramManager = telegramManager
-            )
-            com.moon.moonstream.backend.BackendProvider.install(realBackend)
-            if (!autoScanDone && com.moon.moonstream.index.scan.ScanPrefs.isAutoScan(context)) {
-                autoScanDone = true
-                withContext(kotlinx.coroutines.Dispatchers.IO) {
+        if (authState is com.moon.moonstream.tdlib.AuthState.Ready &&
+            !autoScanDone &&
+            com.moon.moonstream.index.scan.ScanPrefs.isAutoScan(context)
+        ) {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                var attempt = 0
+                while (!autoScanDone && attempt < 3) {
+                    attempt++
                     try {
                         val db = com.moon.moonstream.index.db.MsDatabase.get(context)
                         val targets = db.channelConfigDao().all()
                             .filter { !it.removed }
                             .map {
                                 com.moon.moonstream.index.scan.ScanTarget(
-                                    it.channelId, it.title, it.isAnime,
-                                    // Bug (moon's 2026-11-10): this was
-                                    // missing, so manualOnly defaulted to
-                                    // false and the auto-scan on open looked
-                                    // manual-channel files up online — a file
-                                    // called " cake " became the film "Cake".
-                                    // The Channels screen already passes it.
-                                    it.manualOnly,
+                                    it.channelId, it.title, it.isAnime, it.manualOnly,
                                 )
                             }
                         if (targets.isNotEmpty()) {
@@ -255,11 +250,14 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                 com.moon.moonstream.index.scan.ScanMode.INCREMENTAL,
                             )
                         } else {
-                            // No enabled channels — nothing to scan.
                             com.moon.moonstream.util.AppLog.i("SCAN", "Auto-scan on open: no channels")
                         }
+                        autoScanDone = true
                     } catch (e: Exception) {
-                        android.util.Log.e("MainActivity", "auto-scan failed: ${e.message}")
+                        com.moon.moonstream.util.AppLog.e(
+                            "SCAN", "Auto-scan start failed (attempt $attempt): ${e.message}",
+                        )
+                        if (attempt < 3) delay(2_000)
                     }
                 }
             }
@@ -502,14 +500,6 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         // For now we still use the old loggedIn flag.
         // Later we can make it smarter.
         if (AppUiState.loggedIn) {
-            // Try to install real backend if session is already Ready
-            if (telegramManager.authState.value is com.moon.moonstream.tdlib.AuthState.Ready) {
-                val realBackend = com.moon.moonstream.backend.TdlibMoonStreamBackend(
-                    context = context.applicationContext,
-                    telegramManager = telegramManager
-                )
-                com.moon.moonstream.backend.BackendProvider.install(realBackend)
-            }
             goTab(AppScreen.Server)
         } else {
             go(AppScreen.Login)
