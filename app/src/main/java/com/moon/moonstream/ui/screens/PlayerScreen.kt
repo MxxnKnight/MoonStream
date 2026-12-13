@@ -1651,14 +1651,18 @@ fun PlayerScreen(
             val pos = player.currentPosition
             // FIX 2026-11-05: capture duration on main thread (ExoPlayer is main-thread only)
             val dur5 = player.duration.coerceAtLeast(0L)
-            if (pos > 10_000L) {
-                withContext(Dispatchers.IO) {
-                    try {
+            withContext(Dispatchers.IO) {
+                try {
+                    if (pos > 10_000L) {
                         db.watchProgressDao().updatePosition(
                             streamFileId, pos, dur5, System.currentTimeMillis(),
                         )
-                    } catch (e: Exception) { /* never break playback */ }
-                }
+                    } else {
+                        // Seeked back to the start: clear the old resume
+                        // spot without making this latest-watched again.
+                        db.watchProgressDao().clearResume(streamFileId, dur5)
+                    }
+                } catch (e: Exception) { /* never break playback */ }
             }
         }
     }
@@ -1705,9 +1709,13 @@ fun PlayerScreen(
                     try {
                         // FIX 2026-11-05: use captured 'dur', NOT player.duration
                         // (ExoPlayer must be accessed on main thread only)
-                        val rows = db.watchProgressDao().updatePosition(
-                            streamFileId, finalPos, dur, System.currentTimeMillis(),
-                        )
+                        val rows = if (finalPos == 0L && !finished) {
+                            db.watchProgressDao().clearResume(streamFileId, dur)
+                        } else {
+                            db.watchProgressDao().updatePosition(
+                                streamFileId, finalPos, dur, System.currentTimeMillis(),
+                            )
+                        }
                         AppLog.i("PLAYER", "updatePosition: streamFileId=$streamFileId finalPos=$finalPos rowsAffected=$rows")
                     } catch (e: Exception) {
                         AppLog.e("PLAYER", "updatePosition FAILED: ${e.message}")

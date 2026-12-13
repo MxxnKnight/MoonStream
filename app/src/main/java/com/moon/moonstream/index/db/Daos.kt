@@ -631,6 +631,11 @@ interface WatchProgressDao {
     @Query("UPDATE watch_progress SET positionMs = :positionMs, durationMs = :durationMs, playedAt = :playedAt WHERE streamFileId = :streamFileId")
     suspend fun updatePosition(streamFileId: Long, positionMs: Long, durationMs: Long, playedAt: Long): Int
 
+    /** Clear resume without bumping playedAt, so seeking back to 00:00
+     *  does not make the title latest-watched / top of Continue Watching. */
+    @Query("UPDATE watch_progress SET positionMs = 0, durationMs = :durationMs WHERE streamFileId = :streamFileId")
+    suspend fun clearResume(streamFileId: Long, durationMs: Long): Int
+
     /** Mark a file watched to the end (player close at >=90%). Separate
      *  from updatePosition, which clears the resume position to 0 on a
      *  finish — this is the record the stats read. */
