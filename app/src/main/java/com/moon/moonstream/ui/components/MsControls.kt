@@ -470,7 +470,7 @@ fun AnimeBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(MsColors.Blue)
+            .background(MsColors.Accent)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -478,7 +478,7 @@ fun AnimeBadge(modifier: Modifier = Modifier) {
             text = "ANIME",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = Color.White,
+            color = MsColors.OnAccent,
         )
     }
 }
@@ -491,13 +491,12 @@ fun AnimeBadge(modifier: Modifier = Modifier) {
 fun MsTagBadge(
     text: String,
     modifier: Modifier = Modifier,
-    color: Color = Color(0xFFFFB020),
+    color: Color = MsColors.Accent,
 ) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(color.copy(alpha = 0.18f))
-            .border(0.5.dp, color.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+            .background(color)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -505,7 +504,7 @@ fun MsTagBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = color,
+            color = MsColors.OnAccent,
         )
     }
 }
@@ -1602,7 +1601,7 @@ fun IosContextMenu(
         Modifier.width(menuWidth)
     } else {
         // Max width prevents full-screen menu (moon's fix 2026-11-05).
-        Modifier.widthIn(min = 220.dp, max = 320.dp)
+        Modifier.widthIn(min = 220.dp, max = 252.dp)
     }
     val density = LocalDensity.current
     // Position BELOW the anchor (moon's fix 2026-11-05): was appearing over the
@@ -1654,7 +1653,7 @@ fun IosContextMenu(
                                 // iOS-style icon on the right (moon's request 2026-11-04).
                                 button.icon?.let { icon ->
                                     androidx.compose.foundation.layout.Spacer(
-                                        Modifier.padding(horizontal = 6.dp)
+                                        Modifier.width(12.dp)
                                     )
                                     androidx.compose.material3.Icon(
                                         imageVector = icon,
@@ -1668,7 +1667,7 @@ fun IosContextMenu(
                         },
                         onClick = { button.onClick(); onDismissRequest() },
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 16.dp, vertical = 12.dp
+                            horizontal = 14.dp, vertical = 12.dp
                         ),
                     )
                 }
