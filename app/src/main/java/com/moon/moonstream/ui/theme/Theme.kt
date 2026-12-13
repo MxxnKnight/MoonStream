@@ -74,6 +74,11 @@ object MsColors {
     val PlayerHudBgStrong: Color
         get() = if (AppUiState.amoled) Color.Black.copy(alpha = 0.62f)
                 else Color.White.copy(alpha = 0.14f)
+    /** mpvRx-style hairline outline, black HUD only (moon's 2026-12-13).
+     *  White HUD stays borderless. */
+    val PlayerHudBorder: Color
+        get() = if (AppUiState.amoled) Color.White.copy(alpha = 0.28f)
+                else Color.Transparent
 }
 
 object MsRadii {

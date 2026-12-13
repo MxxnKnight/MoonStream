@@ -3010,6 +3010,7 @@ fun PlayerScreen(
                             enabled = !showTrimPanel && !subsPanelMounted,
                             shape = RoundedCornerShape(50),
                             color = MsColors.PlayerHudBg,
+                            border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
                             modifier = Modifier.height(45.dp).playerPressScale(),
                         ) {
                             Row(
@@ -3046,6 +3047,7 @@ fun PlayerScreen(
                                 MsColors.PlayerHudBg,
                                 RoundedCornerShape(50),
                             )
+                            .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
                             .padding(horizontal = 14.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -3126,6 +3128,7 @@ fun PlayerScreen(
                             MsColors.PlayerHudBg,
                             RoundedCornerShape(50),
                         )
+                        .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -3205,6 +3208,7 @@ fun PlayerScreen(
                             MsColors.PlayerHudBg,
                             RoundedCornerShape(50),
                         )
+                        .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
                         .padding(horizontal = 14.dp, vertical = 7.dp),
                 )
             }
@@ -3448,6 +3452,7 @@ fun PlayerScreen(
                 onClick = { if (isPlaying) player.pause() else player.play() },
                 shape = CircleShape,
                 color = MsColors.PlayerHudBgStrong,
+                border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
@@ -4695,6 +4700,7 @@ private fun PlayerExpandablePill(
     Surface(
         shape = RoundedCornerShape(50),
         color = MsColors.PlayerHudBg,
+                            border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
         modifier = Modifier.height(45.dp).animateContentSize(
             animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
         ),
@@ -4724,13 +4730,14 @@ private fun PlayerIconButton(
      *  2026-11-10). */
     enabled: Boolean = true,
 ) {
-    // Borderless like the title pill (moon's 2026-11-21): the 1dp white
-    // ring is gone, the soft round fill stays.
+    // White HUD stays borderless; black HUD gets the mpvRx hairline
+    // outline (moon's 2026-12-13).
     Surface(
         onClick = onClick,
         enabled = enabled,
         shape = CircleShape,
         color = MsColors.PlayerHudBg,
+                            border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
         modifier = modifier.size(size).playerPressScale(),
     ) {
         Box(contentAlignment = Alignment.Center) {
@@ -4799,6 +4806,7 @@ private fun SkipPill(
         onClick = onClick,
         shape = RoundedCornerShape(50),
         color = MsColors.PlayerHudBgStrong,
+                border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
         modifier = modifier.playerPressScale(),
     ) {
         Row(
@@ -5470,6 +5478,7 @@ private fun UnlockSlider(
             // Same translucent-white pill as the seekbar section and
             // gesture HUD (moon's pick 2026-12-09).
             .background(MsColors.PlayerHudBg, RoundedCornerShape(28.dp))
+            .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(28.dp))
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(
                     onDragEnd = {
@@ -5754,6 +5763,7 @@ private fun PlayerTopBar(
             enabled = enabled,
             shape = RoundedCornerShape(50),
             color = MsColors.PlayerHudBg,
+                            border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
             modifier = Modifier.playerPressScale(),
         ) {
             Text(
@@ -5837,6 +5847,7 @@ private fun PlayerCenterTransport(
             onClick = onPlayPause,
             shape = CircleShape,
             color = MsColors.PlayerHudBgStrong,
+                border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(52.dp)
