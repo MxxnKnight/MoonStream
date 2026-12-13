@@ -5554,30 +5554,36 @@ private fun SubtitleFontPicker(
             .fillMaxWidth()
             .padding(vertical = 6.dp),
     ) {
+        // Weight is its own setting row, like Stroke On/Off — not part
+        // of the font-name grid below (moon's 2026-12-13).
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Weight",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MsColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            SheetOptionBtn(
+                "Regular",
+                !bold,
+                fontWeight = FontWeight.Normal,
+            ) { onBoldChange(false) }
+            SheetOptionBtn(
+                "Bold",
+                bold,
+                fontWeight = FontWeight.Bold,
+            ) { onBoldChange(true) }
+        }
+        Spacer(Modifier.height(10.dp))
         Text(
             "Font",
             style = MaterialTheme.typography.bodyMedium,
             color = MsColors.TextPrimary,
         )
         Spacer(Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            SheetOptionBtn(
-                "Regular",
-                !bold,
-                fontWeight = FontWeight.Normal,
-                modifier = Modifier.weight(1f),
-            ) { onBoldChange(false) }
-            SheetOptionBtn(
-                "Bold",
-                bold,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f),
-            ) { onBoldChange(true) }
-        }
-        Spacer(Modifier.height(8.dp))
         fonts.chunked(2).forEachIndexed { rowIndex, row ->
             if (rowIndex > 0) Spacer(Modifier.height(8.dp))
             Row(
