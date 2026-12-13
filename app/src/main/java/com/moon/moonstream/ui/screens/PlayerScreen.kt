@@ -500,8 +500,12 @@ fun PlayerScreen(
     var subLineSpacing by remember {
         mutableFloatStateOf(SubDelayPrefs.getLineSpacing(context))
     }
+    var subStrokeWidth by remember {
+        mutableFloatStateOf(SubDelayPrefs.getStrokeWidth(context))
+    }
     val subSpacingActive = kotlin.math.abs(subLetterSpacing) > 0.001f ||
-        kotlin.math.abs(subLineSpacing - 1f) > 0.001f
+        kotlin.math.abs(subLineSpacing - 1f) > 0.001f ||
+        (subStrokeOn && kotlin.math.abs(subStrokeWidth - 0.14f) > 0.001f)
     var currentCueText by remember { mutableStateOf("") }
     var hasBitmapCue by remember { mutableStateOf(false) }
     DisposableEffect(player) {
@@ -568,6 +572,7 @@ fun PlayerScreen(
     LaunchedEffect(
         playerViewRef, subTextSize, subStrokeOn, subTextColor, subStrokeColor,
         subPosition, subFont, subFontBold, subLetterSpacing, subLineSpacing,
+        subStrokeWidth,
         hasBitmapCue
     ) {
         applySubtitleStyle()
@@ -2810,7 +2815,7 @@ fun PlayerScreen(
                             text = currentCueText,
                             style = baseStyle.copy(
                                 color = Color(subStrokeColor),
-                                drawStyle = Stroke(width = fontSizeSp * 0.14f),
+                                drawStyle = Stroke(width = fontSizeSp * subStrokeWidth),
                             ),
                         )
                     }
@@ -4049,6 +4054,34 @@ fun PlayerScreen(
                                         SubDelayPrefs.setStrokeOn(context, mediaId, false)
                                         applySubtitleStyle()
                                     }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Stroke width",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MsColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MsSlider(
+                                        value = subStrokeWidth.coerceIn(0.02f, 0.35f),
+                                        onValueChange = {
+                                            subStrokeWidth = it
+                                            SubDelayPrefs.setStrokeWidth(context, it)
+                                            if (!subStrokeOn) {
+                                                subStrokeOn = true
+                                                SubDelayPrefs.setStrokeOn(
+                                                    context, mediaId, true,
+                                                )
+                                            }
+                                            applySubtitleStyle()
+                                        },
+                                        valueRange = 0.02f..0.35f,
+                                        modifier = Modifier.weight(1.6f),
+                                    )
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth()

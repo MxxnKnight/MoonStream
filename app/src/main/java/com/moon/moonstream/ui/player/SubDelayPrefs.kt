@@ -105,4 +105,12 @@ object SubDelayPrefs {
     fun setLineSpacing(ctx: Context, v: Float) {
         prefs(ctx).edit().putFloat("sub_line_spacing", v.coerceIn(0.8f, 2.0f)).apply()
     }
+
+    /** Global subtitle stroke width as a fraction of font size. */
+    fun getStrokeWidth(ctx: Context): Float =
+        prefs(ctx).getFloat("sub_stroke_width", 0.14f).coerceIn(0.02f, 0.35f)
+
+    fun setStrokeWidth(ctx: Context, v: Float) {
+        prefs(ctx).edit().putFloat("sub_stroke_width", v.coerceIn(0.02f, 0.35f)).apply()
+    }
 }
