@@ -3011,7 +3011,7 @@ fun PlayerScreen(
                             shape = RoundedCornerShape(50),
                             color = MsColors.PlayerHudBg,
                             border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
-                            modifier = Modifier.height(45.dp).playerPressScale(),
+                            modifier = Modifier.height(42.dp).playerPressScale(),
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -4663,7 +4663,7 @@ private fun PlayerPillSegment(
         enabled = enabled,
         shape = CircleShape,
         color = Color.Transparent,
-        modifier = Modifier.size(45.dp).playerPressScale(),
+        modifier = Modifier.size(42.dp).playerPressScale(),
     ) {
         Box(contentAlignment = Alignment.Center) {
             if (abIcon) {
@@ -4701,7 +4701,7 @@ private fun PlayerExpandablePill(
         shape = RoundedCornerShape(50),
         color = MsColors.PlayerHudBg,
                             border = BorderStroke(1.dp, MsColors.PlayerHudBorder),
-        modifier = Modifier.height(45.dp).animateContentSize(
+        modifier = Modifier.height(42.dp).animateContentSize(
             animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing),
         ),
     ) {
@@ -4712,7 +4712,7 @@ private fun PlayerExpandablePill(
 }
 
 /**
- * mpvex-style player button: 45dp circle, subtle white background +
+ * mpvRx-style player button: 42dp circle, subtle white background +
  * 1dp border, 20dp glyph. No heavy backgrounds, no labels.
  */
 @Composable
@@ -4721,7 +4721,7 @@ private fun PlayerIconButton(
     subtitleIcon: Boolean = false,
     contentDescription: String,
     onClick: () -> Unit,
-    size: Dp = 45.dp,
+    size: Dp = 42.dp,
     iconSize: Dp = 20.dp,
     active: Boolean = false,
     modifier: Modifier = Modifier,
