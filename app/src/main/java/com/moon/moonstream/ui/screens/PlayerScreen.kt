@@ -3936,6 +3936,7 @@ fun PlayerScreen(
                                     onStrokeColor = { subStrokeColor = it; SubDelayPrefs.setStrokeColor(context, mediaId, it); applySubtitleStyle() },
                                     onPosition = { subPosition = it; SubDelayPrefs.setPosition(context, mediaId, it); applySubtitleStyle() },
                                 )
+                            }
                         }
                         PlayerSheet.PLAYLIST -> {
                             // All streams of this episode (series) / entry (movie).
