@@ -2792,37 +2792,19 @@ fun PlayerScreen(
         }
 
         if (subSpacingActive && !hasBitmapCue && currentCueText.isNotBlank()) {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val fontSizeSp = (maxHeight.value * subTextSize).coerceAtLeast(10f)
-                val baseStyle = TextStyle(
-                    color = Color(subTextColor),
-                    fontSize = fontSizeSp.sp,
-                    lineHeight = (fontSizeSp * subLineSpacing).sp,
-                    letterSpacing = (fontSizeSp * subLetterSpacing).sp,
-                    fontFamily = FontFamily(subTypeface),
-                    fontWeight = if (subFontBold) FontWeight.Bold else FontWeight.Normal,
-                    textAlign = TextAlign.Center,
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp)
-                        .padding(bottom = maxHeight * subPosition),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (subStrokeOn) {
-                        Text(
-                            text = currentCueText,
-                            style = baseStyle.copy(
-                                color = Color(subStrokeColor),
-                                drawStyle = Stroke(width = fontSizeSp * subStrokeWidth),
-                            ),
-                        )
-                    }
-                    Text(text = currentCueText, style = baseStyle)
-                }
-            }
+            SubtitleSpacingOverlay(
+                text = currentCueText,
+                textSize = subTextSize,
+                lineSpacing = subLineSpacing,
+                letterSpacing = subLetterSpacing,
+                typeface = subTypeface,
+                bold = subFontBold,
+                textColor = subTextColor,
+                strokeOn = subStrokeOn,
+                strokeColor = subStrokeColor,
+                strokeWidth = subStrokeWidth,
+                position = subPosition,
+            )
         }
 
         if (controlsVisible && !controlsLocked) {
@@ -3633,35 +3615,9 @@ fun PlayerScreen(
                         // detector was here before and fought the vertical
                         // scroll for the same gestures — scrolling felt stuck
                         // and the handle needed pixel-perfect touches.
-                        .pointerInput(mode) {
-                            // Right-swipe from the drawer's left edge
-                            // closes it. Edge-only, so sliders, season
-                            // pills and buttons inside never fight it.
-                            awaitEachGesture {
-                                val down = awaitFirstDown(
-                                    requireUnconsumed = false,
-                                    pass = PointerEventPass.Initial,
-                                )
-                                if (down.position.x > 48.dp.toPx()) {
-                                    return@awaitEachGesture
-                                }
-                                while (true) {
-                                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                                    val change = event.changes.firstOrNull {
-                                        it.id == down.id
-                                    } ?: break
-                                    if (!change.pressed) break
-                                    val dx = change.position.x - down.position.x
-                                    val dy = kotlin.math.abs(
-                                        change.position.y - down.position.y,
-                                    )
-                                    if (dx > 72.dp.toPx() && dy < dx * 0.6f) {
-                                        sheet = null
-                                        controlsVisible = true
-                                        break
-                                    }
-                                }
-                            }
+                        .drawerEdgeSwipeClose(mode) {
+                            sheet = null
+                            controlsVisible = true
                         }
                         .clickable(
                             indication = null,
@@ -4594,6 +4550,79 @@ private fun SubtitleIcon(color: Color) {
         drawLine(color, Offset(7f * sx, 12f * sy), Offset(11f * sx, 12f * sy), stroke.width, StrokeCap.Round)
         drawLine(color, Offset(13f * sx, 12f * sy), Offset(17f * sx, 12f * sy), stroke.width, StrokeCap.Round)
         drawLine(color, Offset(7f * sx, 15.5f * sy), Offset(14f * sx, 15.5f * sy), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** Custom subtitle renderer for letter/line spacing and stroke width. */
+@Composable
+private fun SubtitleSpacingOverlay(
+    text: String,
+    textSize: Float,
+    lineSpacing: Float,
+    letterSpacing: Float,
+    typeface: android.graphics.Typeface,
+    bold: Boolean,
+    textColor: Int,
+    strokeOn: Boolean,
+    strokeColor: Int,
+    strokeWidth: Float,
+    position: Float,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val fontSizeSp = (maxHeight.value * textSize).coerceAtLeast(10f)
+        val baseStyle = TextStyle(
+            color = Color(textColor),
+            fontSize = fontSizeSp.sp,
+            lineHeight = (fontSizeSp * lineSpacing).sp,
+            letterSpacing = (fontSizeSp * letterSpacing).sp,
+            fontFamily = FontFamily(typeface),
+            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            textAlign = TextAlign.Center,
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = maxHeight * position),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (strokeOn) {
+                Text(
+                    text = text,
+                    style = baseStyle.copy(
+                        color = Color(strokeColor),
+                        drawStyle = Stroke(width = fontSizeSp * strokeWidth),
+                    ),
+                )
+            }
+            Text(text = text, style = baseStyle)
+        }
+    }
+}
+
+/** Right-swipe from drawer left edge closes it; inner controls stay safe. */
+private fun Modifier.drawerEdgeSwipeClose(
+    mode: PlayerSheet,
+    onClose: () -> Unit,
+): Modifier = pointerInput(mode) {
+    awaitEachGesture {
+        val down = awaitFirstDown(
+            requireUnconsumed = false,
+            pass = PointerEventPass.Initial,
+        )
+        if (down.position.x > 48.dp.toPx()) return@awaitEachGesture
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            if (!change.pressed) break
+            val dx = change.position.x - down.position.x
+            val dy = kotlin.math.abs(change.position.y - down.position.y)
+            if (dx > 72.dp.toPx() && dy < dx * 0.6f) {
+                onClose()
+                break
+            }
+        }
     }
 }
 
