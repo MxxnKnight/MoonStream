@@ -3897,272 +3897,45 @@ fun PlayerScreen(
                                         }
                                     }
                                 }
-                                // Appearance (moon's pick 2026-11-02).
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Appearance",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MsColors.TextSecondary,
-                                    modifier = Modifier.padding(vertical = 4.dp),
-                                )
-                                // One-tap mpvRx look (moon's 2026-12-13
-                                // screenshot): condensed regular, clean
-                                // black outline, tight line spacing.
-                                SheetOptionBtn(
-                                    "Apply mpvRx style",
-                                    selected = subFont == "condensed" && !subFontBold &&
-                                        kotlin.math.abs(subLetterSpacing) < 0.001f &&
-                                        kotlin.math.abs(subLineSpacing - 1.12f) < 0.001f &&
-                                        kotlin.math.abs(subStrokeWidth - 0.10f) < 0.001f,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    subFont = "condensed"
-                                    SubDelayPrefs.setFont(context, "condensed")
-                                    subFontBold = false
-                                    SubDelayPrefs.setFontBold(context, false)
-                                    subTextSize = 0.058f
-                                    SubDelayPrefs.setTextSize(context, mediaId, 0.058f)
-                                    subLetterSpacing = 0f
-                                    SubDelayPrefs.setLetterSpacing(context, 0f)
-                                    subLineSpacing = 1.12f
-                                    SubDelayPrefs.setLineSpacing(context, 1.12f)
-                                    subStrokeOn = true
-                                    SubDelayPrefs.setStrokeOn(context, mediaId, true)
-                                    subStrokeWidth = 0.10f
-                                    SubDelayPrefs.setStrokeWidth(context, 0.10f)
-                                    subTextColor = Color.White.toArgb()
-                                    SubDelayPrefs.setTextColor(
-                                        context, mediaId, subTextColor,
-                                    )
-                                    subStrokeColor = Color.Black.toArgb()
-                                    SubDelayPrefs.setStrokeColor(
-                                        context, mediaId, subStrokeColor,
-                                    )
-                                    subPosition = 0.035f
-                                    SubDelayPrefs.setPosition(context, mediaId, 0.035f)
-                                    applySubtitleStyle()
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                // Size as a slider (moon's 2026-11-10): the
-                                // S/M/L buttons only gave three fixed sizes;
-                                // a slider fine-tunes it. Range covers S
-                                // (0.045) through L (0.08) with room either
-                                // side. Same iOS slider as Position.
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Size",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MsSlider(
-                                        // Coerced: a value saved before the
-                                        // slider existed is always S/M/L
-                                        // (0.045/0.06/0.08, all in range),
-                                        // but never trust a stored float.
-                                        value = subTextSize.coerceIn(0.03f, 0.10f),
-                                        onValueChange = {
-                                            subTextSize = it
-                                            SubDelayPrefs.setTextSize(context, mediaId, it)
-                                            applySubtitleStyle()
-                                        },
-                                        valueRange = 0.03f..0.10f,
-                                        modifier = Modifier.weight(1.6f),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Letter spacing",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MsSlider(
-                                        value = subLetterSpacing.coerceIn(-0.05f, 0.30f),
-                                        onValueChange = {
-                                            subLetterSpacing = it
-                                            SubDelayPrefs.setLetterSpacing(context, it)
-                                            applySubtitleStyle()
-                                        },
-                                        valueRange = -0.05f..0.30f,
-                                        modifier = Modifier.weight(1.6f),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Line spacing",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MsSlider(
-                                        value = subLineSpacing.coerceIn(0.8f, 2.0f),
-                                        onValueChange = {
-                                            subLineSpacing = it
-                                            SubDelayPrefs.setLineSpacing(context, it)
-                                            applySubtitleStyle()
-                                        },
-                                        valueRange = 0.8f..2.0f,
-                                        modifier = Modifier.weight(1.6f),
-                                    )
-                                }
-                                SubtitleFontPicker(
-                                    selected = subFont,
-                                    bold = subFontBold,
-                                    onSelect = { fontId ->
-                                        subFont = fontId
-                                        SubDelayPrefs.setFont(context, fontId)
+                                SubtitleAppearanceSection(
+                                    subTextSize = subTextSize,
+                                    subLetterSpacing = subLetterSpacing,
+                                    subLineSpacing = subLineSpacing,
+                                    subFont = subFont,
+                                    subFontBold = subFontBold,
+                                    subStrokeOn = subStrokeOn,
+                                    subStrokeWidth = subStrokeWidth,
+                                    subTextColor = subTextColor,
+                                    subStrokeColor = subStrokeColor,
+                                    subPosition = subPosition,
+                                    onApplyMpvrx = {
+                                        subFont = "condensed"; SubDelayPrefs.setFont(context, "condensed")
+                                        subFontBold = false; SubDelayPrefs.setFontBold(context, false)
+                                        subTextSize = 0.058f; SubDelayPrefs.setTextSize(context, mediaId, 0.058f)
+                                        subLetterSpacing = 0f; SubDelayPrefs.setLetterSpacing(context, 0f)
+                                        subLineSpacing = 1.12f; SubDelayPrefs.setLineSpacing(context, 1.12f)
+                                        subStrokeOn = true; SubDelayPrefs.setStrokeOn(context, mediaId, true)
+                                        subStrokeWidth = 0.10f; SubDelayPrefs.setStrokeWidth(context, 0.10f)
+                                        subTextColor = Color.White.toArgb(); SubDelayPrefs.setTextColor(context, mediaId, subTextColor)
+                                        subStrokeColor = Color.Black.toArgb(); SubDelayPrefs.setStrokeColor(context, mediaId, subStrokeColor)
+                                        subPosition = 0.035f; SubDelayPrefs.setPosition(context, mediaId, 0.035f)
                                         applySubtitleStyle()
                                     },
-                                    onBoldChange = { bold ->
-                                        subFontBold = bold
-                                        SubDelayPrefs.setFontBold(context, bold)
+                                    onTextSize = { subTextSize = it; SubDelayPrefs.setTextSize(context, mediaId, it); applySubtitleStyle() },
+                                    onLetterSpacing = { subLetterSpacing = it; SubDelayPrefs.setLetterSpacing(context, it); applySubtitleStyle() },
+                                    onLineSpacing = { subLineSpacing = it; SubDelayPrefs.setLineSpacing(context, it); applySubtitleStyle() },
+                                    onFont = { subFont = it; SubDelayPrefs.setFont(context, it); applySubtitleStyle() },
+                                    onBold = { subFontBold = it; SubDelayPrefs.setFontBold(context, it); applySubtitleStyle() },
+                                    onStrokeOn = { subStrokeOn = it; SubDelayPrefs.setStrokeOn(context, mediaId, it); applySubtitleStyle() },
+                                    onStrokeWidth = {
+                                        subStrokeWidth = it; SubDelayPrefs.setStrokeWidth(context, it)
+                                        if (!subStrokeOn) { subStrokeOn = true; SubDelayPrefs.setStrokeOn(context, mediaId, true) }
                                         applySubtitleStyle()
                                     },
+                                    onTextColor = { subTextColor = it; SubDelayPrefs.setTextColor(context, mediaId, it); applySubtitleStyle() },
+                                    onStrokeColor = { subStrokeColor = it; SubDelayPrefs.setStrokeColor(context, mediaId, it); applySubtitleStyle() },
+                                    onPosition = { subPosition = it; SubDelayPrefs.setPosition(context, mediaId, it); applySubtitleStyle() },
                                 )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Stroke",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    SheetOptionBtn("On", subStrokeOn) {
-                                        subStrokeOn = true
-                                        SubDelayPrefs.setStrokeOn(context, mediaId, true)
-                                        applySubtitleStyle()
-                                    }
-                                    SheetOptionBtn("Off", !subStrokeOn) {
-                                        subStrokeOn = false
-                                        SubDelayPrefs.setStrokeOn(context, mediaId, false)
-                                        applySubtitleStyle()
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Stroke width",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MsSlider(
-                                        value = subStrokeWidth.coerceIn(0.02f, 0.35f),
-                                        onValueChange = {
-                                            subStrokeWidth = it
-                                            SubDelayPrefs.setStrokeWidth(context, it)
-                                            if (!subStrokeOn) {
-                                                subStrokeOn = true
-                                                SubDelayPrefs.setStrokeOn(
-                                                    context, mediaId, true,
-                                                )
-                                            }
-                                            applySubtitleStyle()
-                                        },
-                                        valueRange = 0.02f..0.35f,
-                                        modifier = Modifier.weight(1.6f),
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Text color",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    ColorDot(Color.White, subTextColor == Color.White.toArgb()) {
-                                        subTextColor = Color.White.toArgb()
-                                        SubDelayPrefs.setTextColor(context, mediaId, subTextColor)
-                                        applySubtitleStyle()
-                                    }
-                                    ColorDot(Color.Yellow, subTextColor == Color.Yellow.toArgb()) {
-                                        subTextColor = Color.Yellow.toArgb()
-                                        SubDelayPrefs.setTextColor(context, mediaId, subTextColor)
-                                        applySubtitleStyle()
-                                    }
-                                    ColorDot(Color(0xFF00E5FF), subTextColor == 0xFF00E5FF.toInt()) {
-                                        subTextColor = 0xFF00E5FF.toInt()
-                                        SubDelayPrefs.setTextColor(context, mediaId, subTextColor)
-                                        applySubtitleStyle()
-                                    }
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Stroke color",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    ColorDot(Color.Black, subStrokeColor == Color.Black.toArgb()) {
-                                        subStrokeColor = Color.Black.toArgb()
-                                        SubDelayPrefs.setStrokeColor(context, mediaId, subStrokeColor)
-                                        applySubtitleStyle()
-                                    }
-                                    ColorDot(Color.White, subStrokeColor == Color.White.toArgb()) {
-                                        subStrokeColor = Color.White.toArgb()
-                                        SubDelayPrefs.setStrokeColor(context, mediaId, subStrokeColor)
-                                        applySubtitleStyle()
-                                    }
-                                    ColorDot(Color.Yellow, subStrokeColor == Color.Yellow.toArgb()) {
-                                        subStrokeColor = Color.Yellow.toArgb()
-                                        SubDelayPrefs.setStrokeColor(context, mediaId, subStrokeColor)
-                                        applySubtitleStyle()
-                                    }
-                                }
-                                // Position: vertical placement (moon's pick 2026-11-02 —
-                                // raise subtitles when the video is zoomed).
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        "Position",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MsColors.TextPrimary,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    MsSlider(
-                                        value = subPosition,
-                                        onValueChange = {
-                                            subPosition = it
-                                            SubDelayPrefs.setPosition(context, mediaId, it)
-                                            applySubtitleStyle()
-                                        },
-                                        valueRange = 0f..0.4f,
-                                        modifier = Modifier.weight(1.6f),
-                                    )
-                                }
-                            }
                         }
                         PlayerSheet.PLAYLIST -> {
                             // All streams of this episode (series) / entry (movie).
@@ -4550,6 +4323,210 @@ private fun SubtitleIcon(color: Color) {
         drawLine(color, Offset(7f * sx, 12f * sy), Offset(11f * sx, 12f * sy), stroke.width, StrokeCap.Round)
         drawLine(color, Offset(13f * sx, 12f * sy), Offset(17f * sx, 12f * sy), stroke.width, StrokeCap.Round)
         drawLine(color, Offset(7f * sx, 15.5f * sy), Offset(14f * sx, 15.5f * sy), stroke.width, StrokeCap.Round)
+    }
+}
+
+/** Subtitle appearance controls, extracted to keep PlayerScreen under
+ *  the JVM method-size limit. */
+@Composable
+private fun SubtitleAppearanceSection(
+    subTextSize: Float,
+    subLetterSpacing: Float,
+    subLineSpacing: Float,
+    subFont: String,
+    subFontBold: Boolean,
+    subStrokeOn: Boolean,
+    subStrokeWidth: Float,
+    subTextColor: Int,
+    subStrokeColor: Int,
+    subPosition: Float,
+    onApplyMpvrx: () -> Unit,
+    onTextSize: (Float) -> Unit,
+    onLetterSpacing: (Float) -> Unit,
+    onLineSpacing: (Float) -> Unit,
+    onFont: (String) -> Unit,
+    onBold: (Boolean) -> Unit,
+    onStrokeOn: (Boolean) -> Unit,
+    onStrokeWidth: (Float) -> Unit,
+    onTextColor: (Int) -> Unit,
+    onStrokeColor: (Int) -> Unit,
+    onPosition: (Float) -> Unit,
+) {
+    Column {
+            // Appearance (moon's pick 2026-11-02).
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Appearance",
+                style = MaterialTheme.typography.labelMedium,
+                color = MsColors.TextSecondary,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            // One-tap mpvRx look (moon's 2026-12-13
+            // screenshot): condensed regular, clean
+            // black outline, tight line spacing.
+            SheetOptionBtn(
+                "Apply mpvRx style",
+                selected = subFont == "condensed" && !subFontBold &&
+                    kotlin.math.abs(subLetterSpacing) < 0.001f &&
+                    kotlin.math.abs(subLineSpacing - 1.12f) < 0.001f &&
+                    kotlin.math.abs(subStrokeWidth - 0.10f) < 0.001f,
+                modifier = Modifier.fillMaxWidth(),
+            ) { onApplyMpvrx() }
+            Spacer(Modifier.height(4.dp))
+            // Size as a slider (moon's 2026-11-10): the
+            // S/M/L buttons only gave three fixed sizes;
+            // a slider fine-tunes it. Range covers S
+            // (0.045) through L (0.08) with room either
+            // side. Same iOS slider as Position.
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Size",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                MsSlider(
+                    // Coerced: a value saved before the
+                    // slider existed is always S/M/L
+                    // (0.045/0.06/0.08, all in range),
+                    // but never trust a stored float.
+                    value = subTextSize.coerceIn(0.03f, 0.10f),
+                    onValueChange = onTextSize,
+                    valueRange = 0.03f..0.10f,
+                    modifier = Modifier.weight(1.6f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Letter spacing",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                MsSlider(
+                    value = subLetterSpacing.coerceIn(-0.05f, 0.30f),
+                    onValueChange = onLetterSpacing,
+                    valueRange = -0.05f..0.30f,
+                    modifier = Modifier.weight(1.6f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Line spacing",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                MsSlider(
+                    value = subLineSpacing.coerceIn(0.8f, 2.0f),
+                    onValueChange = onLineSpacing,
+                    valueRange = 0.8f..2.0f,
+                    modifier = Modifier.weight(1.6f),
+                )
+            }
+            SubtitleFontPicker(
+                selected = subFont,
+                bold = subFontBold,
+                onSelect = onFont,
+                onBoldChange = onBold,
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Stroke",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                SheetOptionBtn("On", subStrokeOn) { onStrokeOn(true) }
+                SheetOptionBtn("Off", !subStrokeOn) { onStrokeOn(false) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Stroke width",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                MsSlider(
+                    value = subStrokeWidth.coerceIn(0.02f, 0.35f),
+                    onValueChange = onStrokeWidth,
+                    valueRange = 0.02f..0.35f,
+                    modifier = Modifier.weight(1.6f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Text color",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                ColorDot(Color.White, subTextColor == Color.White.toArgb()) { onTextColor(Color.White.toArgb()) }
+                ColorDot(Color.Yellow, subTextColor == Color.Yellow.toArgb()) { onTextColor(Color.Yellow.toArgb()) }
+                ColorDot(Color(0xFF00E5FF), subTextColor == 0xFF00E5FF.toInt()) { onTextColor(0xFF00E5FF.toInt()) }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Stroke color",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                ColorDot(Color.Black, subStrokeColor == Color.Black.toArgb()) { onStrokeColor(Color.Black.toArgb()) }
+                ColorDot(Color.White, subStrokeColor == Color.White.toArgb()) { onStrokeColor(Color.White.toArgb()) }
+                ColorDot(Color.Yellow, subStrokeColor == Color.Yellow.toArgb()) { onStrokeColor(Color.Yellow.toArgb()) }
+            }
+            // Position: vertical placement (moon's pick 2026-11-02 —
+            // raise subtitles when the video is zoomed).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Position",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                MsSlider(
+                    value = subPosition,
+                    onValueChange = onPosition,
+                    valueRange = 0f..0.4f,
+                    modifier = Modifier.weight(1.6f),
+                )
+            }
+        }
     }
 }
 
