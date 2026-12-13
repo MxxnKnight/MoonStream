@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,6 +101,7 @@ import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
@@ -492,6 +494,30 @@ fun PlayerScreen(
     var subFontBold by remember {
         mutableStateOf(SubDelayPrefs.getFontBold(context))
     }
+    var subLetterSpacing by remember {
+        mutableFloatStateOf(SubDelayPrefs.getLetterSpacing(context))
+    }
+    var subLineSpacing by remember {
+        mutableFloatStateOf(SubDelayPrefs.getLineSpacing(context))
+    }
+    val subSpacingActive = kotlin.math.abs(subLetterSpacing) > 0.001f ||
+        kotlin.math.abs(subLineSpacing - 1f) > 0.001f
+    var currentCueText by remember { mutableStateOf("") }
+    var hasBitmapCue by remember { mutableStateOf(false) }
+    DisposableEffect(player) {
+        fun updateCues(group: CueGroup) {
+            hasBitmapCue = group.cues.any { it.bitmap != null }
+            currentCueText = group.cues.mapNotNull { it.text?.toString() }
+                .filter { it.isNotBlank() }
+                .joinToString("\n")
+        }
+        updateCues(player.currentCues)
+        val listener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) = updateCues(cueGroup)
+        }
+        player.addListener(listener)
+        onDispose { player.removeListener(listener) }
+    }
     // Loaded once per font/weight pick — getFont reads the file each call.
     val subTypeface = remember(subFont, subFontBold) {
         val loaded = subtitleTypefaceRes(subFont, subFontBold)?.let { res ->
@@ -527,12 +553,22 @@ fun PlayerScreen(
         // Vertical position: bottom-padding fraction (moon's pick 2026-11-02 —
         // keeps subtitles visible when the video is zoomed).
         sv.setBottomPaddingFraction(subPosition)
+        // Media3 CaptionStyleCompat has no letter/line spacing. When
+        // either spacing is non-default, the Compose overlay below
+        // renders text cues with real spacing and the built-in view
+        // hides. Bitmap cues (PGS) always stay on the built-in view.
+        sv.visibility = if (subSpacingActive && !hasBitmapCue) {
+            android.view.View.INVISIBLE
+        } else {
+            android.view.View.VISIBLE
+        }
     }
 
     // Re-apply when the view arrives or any appearance pref changes.
     LaunchedEffect(
         playerViewRef, subTextSize, subStrokeOn, subTextColor, subStrokeColor,
-        subPosition, subFont, subFontBold
+        subPosition, subFont, subFontBold, subLetterSpacing, subLineSpacing,
+        hasBitmapCue
     ) {
         applySubtitleStyle()
     }
@@ -2749,6 +2785,40 @@ fun PlayerScreen(
             )
         }
 
+        if (subSpacingActive && !hasBitmapCue && currentCueText.isNotBlank()) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val fontSizeSp = (maxHeight.value * subTextSize).coerceAtLeast(10f)
+                val baseStyle = TextStyle(
+                    color = Color(subTextColor),
+                    fontSize = fontSizeSp.sp,
+                    lineHeight = (fontSizeSp * subLineSpacing).sp,
+                    letterSpacing = (fontSizeSp * subLetterSpacing).sp,
+                    fontFamily = FontFamily(subTypeface),
+                    fontWeight = if (subFontBold) FontWeight.Bold else FontWeight.Normal,
+                    textAlign = TextAlign.Center,
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .padding(bottom = maxHeight * subPosition),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (subStrokeOn) {
+                        Text(
+                            text = currentCueText,
+                            style = baseStyle.copy(
+                                color = Color(subStrokeColor),
+                                drawStyle = Stroke(width = fontSizeSp * 0.14f),
+                            ),
+                        )
+                    }
+                    Text(text = currentCueText, style = baseStyle)
+                }
+            }
+        }
+
         if (controlsVisible && !controlsLocked) {
             PlayerTopBar(
                 title = title,
@@ -3896,6 +3966,50 @@ fun PlayerScreen(
                                             applySubtitleStyle()
                                         },
                                         valueRange = 0.03f..0.10f,
+                                        modifier = Modifier.weight(1.6f),
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Letter spacing",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MsColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MsSlider(
+                                        value = subLetterSpacing.coerceIn(-0.05f, 0.30f),
+                                        onValueChange = {
+                                            subLetterSpacing = it
+                                            SubDelayPrefs.setLetterSpacing(context, it)
+                                            applySubtitleStyle()
+                                        },
+                                        valueRange = -0.05f..0.30f,
+                                        modifier = Modifier.weight(1.6f),
+                                    )
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        "Line spacing",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MsColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MsSlider(
+                                        value = subLineSpacing.coerceIn(0.8f, 2.0f),
+                                        onValueChange = {
+                                            subLineSpacing = it
+                                            SubDelayPrefs.setLineSpacing(context, it)
+                                            applySubtitleStyle()
+                                        },
+                                        valueRange = 0.8f..2.0f,
                                         modifier = Modifier.weight(1.6f),
                                     )
                                 }

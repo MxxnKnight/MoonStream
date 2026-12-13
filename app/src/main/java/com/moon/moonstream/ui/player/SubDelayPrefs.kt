@@ -89,4 +89,20 @@ object SubDelayPrefs {
     fun setFontBold(ctx: Context, bold: Boolean) {
         prefs(ctx).edit().putBoolean("sub_font_bold", bold).apply()
     }
+
+    /** Global subtitle letter spacing in em (0 = font default). */
+    fun getLetterSpacing(ctx: Context): Float =
+        prefs(ctx).getFloat("sub_letter_spacing", 0f).coerceIn(-0.05f, 0.30f)
+
+    fun setLetterSpacing(ctx: Context, v: Float) {
+        prefs(ctx).edit().putFloat("sub_letter_spacing", v.coerceIn(-0.05f, 0.30f)).apply()
+    }
+
+    /** Global subtitle line-height multiplier (1 = font default). */
+    fun getLineSpacing(ctx: Context): Float =
+        prefs(ctx).getFloat("sub_line_spacing", 1f).coerceIn(0.8f, 2.0f)
+
+    fun setLineSpacing(ctx: Context, v: Float) {
+        prefs(ctx).edit().putFloat("sub_line_spacing", v.coerceIn(0.8f, 2.0f)).apply()
+    }
 }
