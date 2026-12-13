@@ -4553,81 +4553,54 @@ private fun SubtitleIcon(color: Color) {
     }
 }
 
-/** mpvRx-style A-B loop icon: overlapping circles with A and B inside. */
+/** A-B loop main icon, drawn from moon's SVG (viewBox 160x100). */
 @Composable
 private fun AbLoopIcon(color: Color) {
-    Box(
-        modifier = Modifier.width(34.dp).height(28.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val radius = size.height * 0.40f
-            val centerY = size.height / 2f
-            val centerA = Offset(size.width / 2f - radius * 0.48f, centerY)
-            val centerB = Offset(size.width / 2f + radius * 0.48f, centerY)
-            val pathA = Path().apply {
-                addOval(
-                    androidx.compose.ui.geometry.Rect(
-                        left = centerA.x - radius,
-                        top = centerA.y - radius,
-                        right = centerA.x + radius,
-                        bottom = centerA.y + radius,
-                    ),
-                )
-            }
-            val pathB = Path().apply {
-                addOval(
-                    androidx.compose.ui.geometry.Rect(
-                        left = centerB.x - radius,
-                        top = centerB.y - radius,
-                        right = centerB.x + radius,
-                        bottom = centerB.y + radius,
-                    ),
-                )
-            }
-            val overlap = Path().apply {
-                op(pathA, pathB, PathOperation.Intersect)
-            }
-            clipPath(overlap) {
-                var x = -size.height
-                while (x < size.width + size.height) {
-                    drawLine(
-                        color = color.copy(alpha = color.alpha * 0.75f),
-                        start = Offset(x, 0f),
-                        end = Offset(x + size.height, size.height),
-                        strokeWidth = 1.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                    x += 3.2.dp.toPx()
-                }
-            }
-            drawCircle(
-                color = color,
-                center = centerA,
-                radius = radius,
-                style = Stroke(width = 2.dp.toPx()),
-            )
-            drawCircle(
-                color = color,
-                center = centerB,
-                radius = radius,
-                style = Stroke(width = 2.dp.toPx()),
-            )
+    Canvas(modifier = Modifier.width(38.dp).height(24.dp)) {
+        val sx = size.width / 160f
+        val sy = size.height / 100f
+        fun p(x: Float, y: Float) = Offset(x * sx, y * sy)
+        val circleStroke = Stroke(width = 6f * sx, cap = StrokeCap.Round)
+        val letterStroke = Stroke(width = 3f * sx, cap = StrokeCap.Round)
+        drawCircle(color, radius = 36f * sx, center = p(55f, 50f), style = circleStroke)
+        drawCircle(color, radius = 36f * sx, center = p(105f, 50f), style = circleStroke)
+        val aPath = Path().apply {
+            moveTo(38.5f * sx, 62f * sy)
+            lineTo(47f * sx, 38f * sy)
+            lineTo(55.5f * sx, 62f * sy)
+            moveTo(41.3f * sx, 54f * sy)
+            lineTo(52.7f * sx, 54f * sy)
         }
-        Text(
-            text = "A",
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.offset(x = (-8).dp),
-        )
-        Text(
-            text = "B",
-            color = color,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.offset(x = 8.dp),
-        )
+        drawPath(aPath, color, style = letterStroke)
+        val bPath = Path().apply {
+            moveTo(106f * sx, 38f * sy)
+            lineTo(106f * sx, 62f * sy)
+            moveTo(106f * sx, 38f * sy)
+            lineTo(112.5f * sx, 38f * sy)
+            arcTo(
+                rect = androidx.compose.ui.geometry.Rect(
+                    left = 106.5f * sx, top = 38f * sy,
+                    right = 118.5f * sx, bottom = 50f * sy,
+                ),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false,
+            )
+            lineTo(106f * sx, 50f * sy)
+            moveTo(106f * sx, 50f * sy)
+            lineTo(115f * sx, 50f * sy)
+            arcTo(
+                rect = androidx.compose.ui.geometry.Rect(
+                    left = 109f * sx, top = 50f * sy,
+                    right = 121f * sx, bottom = 62f * sy,
+                ),
+                startAngleDegrees = -90f,
+                sweepAngleDegrees = 180f,
+                forceMoveTo = false,
+            )
+            lineTo(106f * sx, 62f * sy)
+        }
+        drawPath(bPath, color, style = letterStroke)
     }
 }
 
