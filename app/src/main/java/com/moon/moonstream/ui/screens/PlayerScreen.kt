@@ -1582,7 +1582,8 @@ fun PlayerScreen(
                     genres = newGenres,
                     originalLanguage = newLang,
                     country = newCountry,
-                    now = System.currentTimeMillis(),
+                    // Watching must not bump Recently added order.
+                    now = m.updatedAt,
                 )
                 // Honest log (moon's 2026-11-18): the old line claimed
                 // "filled" even when the lookup returned no stats fields.

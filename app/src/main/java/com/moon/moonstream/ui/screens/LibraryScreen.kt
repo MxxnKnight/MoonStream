@@ -252,7 +252,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
             "Title A–Z" -> list.sortedBy { it.title.lowercase() }
             "Year" -> list.sortedByDescending { it.year ?: "" }
             "Size" -> list.sortedByDescending { it.totalSize }
-            else -> list // "Recently added": observeAll is updatedAt DESC
+            else -> list.sortedByDescending { it.id } // Recently added = entry creation order; watching/metadata refresh must not bump it
         }
     } }
     // Low-end pass (moon's 2026-11-09): this sum walked every entry on every
