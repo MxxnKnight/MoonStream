@@ -17,7 +17,11 @@ import com.moon.moonstream.index.parse.FilenameParser
 import com.moon.moonstream.index.parse.ParsedMedia
 import com.moon.moonstream.index.parse.SplitFiles
 import com.moon.moonstream.index.parse.normalizeTitle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 
 /**
  * Phase 3 scan engine — written fresh for MoonStream.
@@ -128,6 +132,8 @@ object ScanManager {
             targets.forEachIndexed { index, target ->
                 try {
                     scanOneChannel(db, backend, target, mode, tmdbKey, omdbKey, metaCache, animeCache, absoluteAnime, posterStyle, fanartKey, fanartCache, replaceSameQuality)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "channel ${target.channelId} failed: ${e.message}")
                     com.moon.moonstream.util.AppLog.e("SCAN", "Channel ${target.title} failed: ${e.message}")
@@ -136,6 +142,7 @@ object ScanManager {
                 if (index < targets.lastIndex) delay(CHANNEL_DELAY_MS)
             }
         } finally {
+          if (currentCoroutineContext().isActive) {
             // Merge entries the old channel-scoped dedup split (moon's
             // 2026-11-06: one entry per title + year + type, all channels).
             // Idempotent — after the first run there is nothing to merge.
@@ -166,8 +173,12 @@ object ScanManager {
             } catch (e: Exception) {
                 Log.e(TAG, "park packs failed: ${e.message}")
             }
+          }
             ScanUiState.finishRun()
-            com.moon.moonstream.util.AppLog.i("SCAN", "Scan complete")
+            com.moon.moonstream.util.AppLog.i(
+                "SCAN",
+                if (currentCoroutineContext().isActive) "Scan complete" else "Scan stopped",
+            )
         }
     }
 
@@ -211,6 +222,7 @@ object ScanManager {
         var repChecked = 0
         try {
             for ((i, row) in rows.withIndex()) {
+                currentCoroutineContext().ensureActive()
                 val cfg = configs[row.channelId]
                 // Manual channel: its files are unmatched by design.
                 if (cfg?.manualOnly == true) {
@@ -304,9 +316,11 @@ object ScanManager {
             )
             // New entries may duplicate an older spelling — same merge a
             // scan runs at the end.
-            if (linked > 0) {
+            if (linked > 0 && currentCoroutineContext().isActive) {
                 try {
                     mergeDuplicateTitles(db)
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "re-check merge duplicates failed: ${e.message}")
                 }
@@ -314,7 +328,11 @@ object ScanManager {
             ScanUiState.finishRun()
             com.moon.moonstream.util.AppLog.i(
                 "SCAN",
-                "Re-check complete: $linked linked, $still still unmatched, $skipped skipped",
+                if (currentCoroutineContext().isActive) {
+                    "Re-check complete: $linked linked, $still still unmatched, $skipped skipped"
+                } else {
+                    "Re-check stopped: $linked linked, $still still unmatched, $skipped skipped"
+                },
             )
         }
     }
@@ -455,9 +473,12 @@ object ScanManager {
         val affectedMedia = mutableSetOf<Long>()
 
         while (true) {
+            currentCoroutineContext().ensureActive()
             val tgStart = System.currentTimeMillis()
             val page = try {
                 backend.fetchMessages(channelId, fromId, PAGE_SIZE)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "fetchMessages failed ch=$channelId: ${e.message}")
                 com.moon.moonstream.util.AppLog.e("TG", "fetchMessages ch=$channelId failed: ${e.message}")
@@ -473,6 +494,7 @@ object ScanManager {
             pages++
 
             for (msg in page) {
+                currentCoroutineContext().ensureActive()
                 if (msg.id > newestSeen) newestSeen = msg.id
                 // Incremental: everything at/below the cursor was scanned
                 // before — except that its caption may have been edited
@@ -563,6 +585,7 @@ object ScanManager {
                 "SCAN", "ch=$channelId: $reindexed edited caption(s) re-indexed",
             )
         }
+        currentCoroutineContext().ensureActive()
         // Subtitles can arrive before their video files (newest-first paging),
         // so take a second pass over anything still unlinked. Manual channels
         // take the strict version (exact title only) — subtitle-only channels

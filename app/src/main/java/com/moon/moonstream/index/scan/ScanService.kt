@@ -15,7 +15,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.moon.moonstream.R
 import com.moon.moonstream.backend.BackendProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -60,7 +62,12 @@ class ScanService : Service() {
         }
 
         fun stop(context: Context) {
-            context.stopService(Intent(context, ScanService::class.java))
+            // Same path as the notification Stop action, so the scan job
+            // is cancelled cooperatively instead of only destroying the
+            // service around work that may swallow cancellation.
+            context.startService(
+                Intent(context, ScanService::class.java).apply { action = ACTION_STOP },
+            )
         }
 
         /** Starts a re-check of the unmatched list (moon's 2026-11-14). */
@@ -74,6 +81,7 @@ class ScanService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var running = false
+    @Volatile private var scanJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -85,7 +93,9 @@ class ScanService : Service() {
         if (intent?.action == ACTION_STOP) {
             Log.i(TAG, "stop requested — cancelling scan")
             running = false
-            scope.cancel()
+            scanJob?.cancel()
+            ScanUiState.finishRun()
+            com.moon.moonstream.util.AppLog.i("SCAN", "Stop pressed — cancelling scan")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -104,10 +114,12 @@ class ScanService : Service() {
         if (isRecheck) {
             ensureChannel()
             startForegroundCompat(buildNotification("Re-checking unmatched files…", "MoonStream re-check"))
-            scope.launch {
+            scanJob = scope.launch {
                 try {
                     ScanManager.recheckUnmatched(this@ScanService)
                     runAutoBackupIfChanged()
+                } catch (e: CancellationException) {
+                    Log.i(TAG, "re-check stopped")
                 } catch (e: Exception) {
                     Log.e(TAG, "re-check run failed: ${e.message}")
                 } finally {
@@ -145,11 +157,13 @@ class ScanService : Service() {
         ensureChannel()
         startForegroundCompat(buildNotification("Starting scan…"))
 
-        scope.launch {
+        scanJob = scope.launch {
             try {
                 updateNotification("Scanning ${targets.size} channel(s)…")
                 ScanManager.scanAll(this@ScanService, BackendProvider.backend, targets, mode)
                 runAutoBackupIfChanged()
+            } catch (e: CancellationException) {
+                Log.i(TAG, "scan stopped")
             } catch (e: Exception) {
                 Log.e(TAG, "scan run failed: ${e.message}")
             } finally {
@@ -162,6 +176,7 @@ class ScanService : Service() {
     }
 
     override fun onDestroy() {
+        scanJob?.cancel()
         scope.cancel()
         running = false
         super.onDestroy()
@@ -232,6 +247,8 @@ class ScanService : Service() {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e(TAG, "Post-scan auto backup failed", e)
         }
