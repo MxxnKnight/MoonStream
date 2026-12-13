@@ -3943,6 +3943,44 @@ fun PlayerScreen(
                                     color = MsColors.TextSecondary,
                                     modifier = Modifier.padding(vertical = 4.dp),
                                 )
+                                // One-tap mpvRx look (moon's 2026-12-13
+                                // screenshot): condensed regular, clean
+                                // black outline, tight line spacing.
+                                SheetOptionBtn(
+                                    "Apply mpvRx style",
+                                    selected = subFont == "condensed" && !subFontBold &&
+                                        kotlin.math.abs(subLetterSpacing) < 0.001f &&
+                                        kotlin.math.abs(subLineSpacing - 1.12f) < 0.001f &&
+                                        kotlin.math.abs(subStrokeWidth - 0.10f) < 0.001f,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    subFont = "condensed"
+                                    SubDelayPrefs.setFont(context, "condensed")
+                                    subFontBold = false
+                                    SubDelayPrefs.setFontBold(context, false)
+                                    subTextSize = 0.058f
+                                    SubDelayPrefs.setTextSize(context, mediaId, 0.058f)
+                                    subLetterSpacing = 0f
+                                    SubDelayPrefs.setLetterSpacing(context, 0f)
+                                    subLineSpacing = 1.12f
+                                    SubDelayPrefs.setLineSpacing(context, 1.12f)
+                                    subStrokeOn = true
+                                    SubDelayPrefs.setStrokeOn(context, mediaId, true)
+                                    subStrokeWidth = 0.10f
+                                    SubDelayPrefs.setStrokeWidth(context, 0.10f)
+                                    subTextColor = Color.White.toArgb()
+                                    SubDelayPrefs.setTextColor(
+                                        context, mediaId, subTextColor,
+                                    )
+                                    subStrokeColor = Color.Black.toArgb()
+                                    SubDelayPrefs.setStrokeColor(
+                                        context, mediaId, subStrokeColor,
+                                    )
+                                    subPosition = 0.035f
+                                    SubDelayPrefs.setPosition(context, mediaId, 0.035f)
+                                    applySubtitleStyle()
+                                }
+                                Spacer(Modifier.height(4.dp))
                                 // Size as a slider (moon's 2026-11-10): the
                                 // S/M/L buttons only gave three fixed sizes;
                                 // a slider fine-tunes it. Range covers S
