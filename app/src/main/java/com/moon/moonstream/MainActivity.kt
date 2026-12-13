@@ -424,7 +424,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         screenSwitching = true
         // Matches the slide below: the pill keeps its cheap tint for the
         // whole switch and gets its blur back when the slide lands.
-        delay(if (reducedMotion) 150 else 220)
+        delay(if (reducedMotion) 150 else 520)
         screenSwitching = false
     }
 
@@ -727,7 +727,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                 // selection already changed. Every capsule animation
                 // goes through this holder: a new one cancels the old,
                 // so only the latest move runs.
-                val capsuleAnim = remember { object { var job: Job? = null } }
+                val capsuleAnim = remember { object { var job: Job? = null; var target: Float? = null } }
                 // Glide spec (moon's 2026-11-09, mpvRx video): the old
                 // spring (stiffness MediumLow, no bounce) was so fast the
                 // slide was over before you could see it. A softer spring
@@ -735,9 +735,26 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                 // to watch, fast enough not to feel laggy. Same spec is
                 // used for the Library tabs thumb.
                 val navSlideSpec = spring<Float>(
-                    dampingRatio = 0.9f,
-                    stiffness = 260f,
+                    dampingRatio = 0.95f,
+                    stiffness = 380f,
                 )
+                // One capsule animation, never restarted for the same
+                // target. Press-glide starts toward the tapped tab; the
+                // selection change on finger-lift used to cancel and
+                // restart that same spring from zero velocity, which
+                // read as lag/stutter in moon's 2026-12-13 video.
+                fun animateCapsuleTo(target: Float) {
+                    if (capsuleAnim.job?.isActive == true && capsuleAnim.target == target) return
+                    capsuleAnim.job?.cancel()
+                    capsuleAnim.target = target
+                    capsuleAnim.job = pillScope.launch {
+                        try {
+                            pillCenterX.animateTo(target, navSlideSpec)
+                        } finally {
+                            if (capsuleAnim.target == target) capsuleAnim.target = null
+                        }
+                    }
+                }
                 // Press-glide can move the capsule toward a tab that never
                 // becomes selected (finger lifts outside the tab, gesture
                 // is cancelled, or the tap is interrupted). Without a
@@ -753,10 +770,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                         if (currentSelIdx != pressedSelIdx) return@launch
                         if (dragPillX != null) return@launch
                         if (kotlin.math.abs(pillCenterX.value - homeCenter) < 1f) return@launch
-                        capsuleAnim.job?.cancel()
-                        capsuleAnim.job = pillScope.launch {
-                            pillCenterX.animateTo(homeCenter, navSlideSpec)
-                        }
+                        animateCapsuleTo(homeCenter)
                     }
                 }
                 // Snap into place on first measure, slide on every change.
@@ -772,11 +786,10 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                         // Cancel any drag animation still running — a
                         // tap's catch-up or snap-back can outlive the
                         // gesture and fight this slide to the new tab.
-                        capsuleAnim.job?.cancel()
-                        capsuleAnim.job = pillScope.launch {
-                            launch { indW.animateTo(targetW, navSlideSpec) }
-                            pillCenterX.animateTo(targetCenterX, navSlideSpec)
+                        if (kotlin.math.abs(indW.value - targetW) > 1f) {
+                            pillScope.launch { indW.animateTo(targetW, navSlideSpec) }
                         }
+                        animateCapsuleTo(targetCenterX)
                     }
                 }
                 // Bottom pill (Nuvio-style capsule, moon's pick 2026-11-06):
@@ -845,10 +858,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                     if (pressTab >= 0 && pressTab != selIdx) {
                                         val pressCenter =
                                             tabBounds[pressTab].center.x + rowHPaddingPx
-                                        capsuleAnim.job?.cancel()
-                                        capsuleAnim.job = pillScope.launch {
-                                            pillCenterX.animateTo(pressCenter, navSlideSpec)
-                                        }
+                                        animateCapsuleTo(pressCenter)
                                     }
                                     var accum = 0f
                                     var dragging = false
@@ -883,10 +893,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                 pillScope.launch {
                                                     pillCenterX.snapTo(held)
                                                     dragPillX = null
-                                                    capsuleAnim.job?.cancel()
-                                                    capsuleAnim.job = pillScope.launch {
-                                                        pillCenterX.animateTo(homeCenter, navSlideSpec)
-                                                    }
+                                                    animateCapsuleTo(homeCenter)
                                                 }
                                             } else {
                                                 dragPillX = null
@@ -901,6 +908,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                             // then snap to the nearest tab.
                                             capsuleAnim.job?.cancel()
                                             capsuleAnim.job = null
+                                            capsuleAnim.target = null
                                             capsuleDragging = false
                                             val releaseX = dragPillX ?: pillCenterX.value
                                             if (dragging) {
@@ -938,10 +946,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                     } else {
                                                         // Same tab: spring back
                                                         // home from the finger.
-                                                        capsuleAnim.job?.cancel()
-                                                        capsuleAnim.job = pillScope.launch {
-                                                            pillCenterX.animateTo(homeCenter, navSlideSpec)
-                                                        }
+                                                        animateCapsuleTo(homeCenter)
                                                     }
                                                 }
                                             } else {
@@ -1017,6 +1022,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                             // if touch events arrive sparsely.
                                             capsuleAnim.job?.cancel()
                                             capsuleAnim.job = null
+                                            capsuleAnim.target = null
                                             capsuleDragging = true
                                             val follow = if (wasDragging) 0.85f else 0.45f
                                             val cur = dragPillX ?: pillCenterX.value
