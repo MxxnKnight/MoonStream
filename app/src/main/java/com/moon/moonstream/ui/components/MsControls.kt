@@ -470,7 +470,8 @@ fun AnimeBadge(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(MsColors.Accent)
+            .background(MsColors.Accent.copy(alpha = 0.18f))
+            .border(0.5.dp, MsColors.Accent.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -478,7 +479,7 @@ fun AnimeBadge(modifier: Modifier = Modifier) {
             text = "ANIME",
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MsColors.OnAccent,
+            color = MsColors.Accent,
         )
     }
 }
@@ -496,7 +497,8 @@ fun MsTagBadge(
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(6.dp))
-            .background(color)
+            .background(color.copy(alpha = 0.18f))
+            .border(0.5.dp, color.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
             .padding(horizontal = 8.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -504,7 +506,7 @@ fun MsTagBadge(
             text = text,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            color = MsColors.OnAccent,
+            color = color,
         )
     }
 }
