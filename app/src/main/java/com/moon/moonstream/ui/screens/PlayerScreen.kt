@@ -4527,7 +4527,6 @@ private fun SubtitleAppearanceSection(
                     modifier = Modifier.weight(1.6f),
                 )
             }
-        }
     }
 }
 
