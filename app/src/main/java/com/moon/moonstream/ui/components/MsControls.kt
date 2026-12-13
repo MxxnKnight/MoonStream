@@ -52,6 +52,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.verticalScroll
@@ -1699,6 +1704,24 @@ fun IosBottomSheet(
     )
     // Close from the handle's drag: allow the hide, animate out, then
     // report the dismiss once the sheet is actually gone.
+    // Material3 1.3 has no sheetGesturesEnabled switch. Consume every
+    // leftover scroll/fling from the sheet content so dragging inside the
+    // content scrolls only the content and never pulls the sheet itself.
+    // The grabber is outside this connection, so it can still close it.
+    val blockSheetDrag = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset = available
+
+            override suspend fun onPostFling(
+                consumed: Velocity,
+                available: Velocity,
+            ): Velocity = available
+        }
+    }
     fun closeFromHandle() {
         scope.launch {
             allowHide = true
@@ -1759,6 +1782,7 @@ fun IosBottomSheet(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .nestedScroll(blockSheetDrag)
                 .navigationBarsPadding(),
         ) {
             content()
