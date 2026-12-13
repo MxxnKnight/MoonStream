@@ -48,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInputScale
@@ -670,6 +671,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                 // capsule moves go through this launched scope instead.
                 val pillScope = rememberCoroutineScope()
                 val selIdx = tabs.indexOfFirst { it.screen == selectedTab }.coerceAtLeast(0)
+                val currentSelIdx by rememberUpdatedState(selIdx)
                 val selBounds = tabBounds.getOrNull(selIdx) ?: Rect.Zero
                 // The tabs' bounds are measured relative to the Row's CONTENT
                 // area (after its 4dp horizontal padding), but the capsule
@@ -736,6 +738,27 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                     dampingRatio = 0.9f,
                     stiffness = 260f,
                 )
+                // Press-glide can move the capsule toward a tab that never
+                // becomes selected (finger lifts outside the tab, gesture
+                // is cancelled, or the tap is interrupted). Without a
+                // snap-home the capsule stays parked between tabs, which
+                // is exactly moon's 2026-12-13 screenshots. Delay briefly
+                // so a successful tap can change selection first; if the
+                // selection changed, the selection slide owns the capsule.
+                fun snapCapsuleHomeIfStillSelected(pressedSelIdx: Int, delayMs: Long) {
+                    val homeCenter = tabBounds.getOrNull(pressedSelIdx)?.center?.x
+                        ?.plus(rowHPaddingPx) ?: return
+                    pillScope.launch {
+                        if (delayMs > 0) delay(delayMs)
+                        if (currentSelIdx != pressedSelIdx) return@launch
+                        if (dragPillX != null) return@launch
+                        if (kotlin.math.abs(pillCenterX.value - homeCenter) < 1f) return@launch
+                        capsuleAnim.job?.cancel()
+                        capsuleAnim.job = pillScope.launch {
+                            pillCenterX.animateTo(homeCenter, navSlideSpec)
+                        }
+                    }
+                }
                 // Snap into place on first measure, slide on every change.
                 LaunchedEffect(selIdx, selBounds) {
                     if (selBounds == Rect.Zero) return@LaunchedEffect
@@ -750,8 +773,10 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                         // tap's catch-up or snap-back can outlive the
                         // gesture and fight this slide to the new tab.
                         capsuleAnim.job?.cancel()
-                        capsuleAnim.job = launch { pillCenterX.animateTo(targetCenterX, navSlideSpec) }
-                        indW.animateTo(targetW, navSlideSpec)
+                        capsuleAnim.job = pillScope.launch {
+                            launch { indW.animateTo(targetW, navSlideSpec) }
+                            pillCenterX.animateTo(targetCenterX, navSlideSpec)
+                        }
                     }
                 }
                 // Bottom pill (Nuvio-style capsule, moon's pick 2026-11-06):
@@ -865,6 +890,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                 }
                                             } else {
                                                 dragPillX = null
+                                                snapCapsuleHomeIfStillSelected(selIdx, 0)
                                             }
                                             break
                                         }
@@ -918,11 +944,19 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                         }
                                                     }
                                                 }
-                                            } else if (dragPillX != null) {
+                                            } else {
                                                 // Grabbed but never crossed the
                                                 // drag threshold (a tap that
                                                 // wobbled): drop the override.
                                                 dragPillX = null
+                                                // If this tap switches tabs,
+                                                // selection changes during
+                                                // the delay and this does
+                                                // nothing. If it does not
+                                                // switch, glide back home
+                                                // instead of staying between
+                                                // tabs.
+                                                snapCapsuleHomeIfStillSelected(selIdx, 160)
                                             }
                                             break
                                         }
