@@ -272,7 +272,6 @@ fun MetadataFixSheet(
 
     IosBottomSheet(
         onDismissRequest = onDismiss,
-        modifier = Modifier.fillMaxHeight(0.92f),
     ) {
         // Full-tall sheet (moon's 2026-11-16): the results area takes the
         // free space (weight) so the action buttons stay pinned at the
@@ -283,10 +282,10 @@ fun MetadataFixSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .fillMaxHeight(0.88f)
                 .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
+                .padding(bottom = 16.dp)
                 .unfocusOnTapOutside(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

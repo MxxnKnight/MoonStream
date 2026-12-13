@@ -63,6 +63,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,6 +87,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import android.widget.Toast
 import androidx.compose.runtime.Composable
@@ -1708,9 +1711,14 @@ fun IosBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
         modifier = modifier,
-        containerColor = Color(0xFF1C1C1E),
+        containerColor = Color(0xFF1B1F27),
         contentColor = Color.White,
+        scrimColor = Color.Black.copy(alpha = 0.55f),
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        // The sheet surface itself must reach the physical bottom.
+        // Default bottom insets made it look like a floating card with
+        // the app navigation pill visible underneath.
+        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
         dragHandle = {
             // Full-width grab strip: hold the top bar and drag down to
             // close (moon's 2026-11-21). ~80dp of downward drag closes
@@ -1748,7 +1756,11 @@ fun IosBottomSheet(
             }
         },
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
             content()
             Surface(
                 onClick = { closeFromHandle() },
@@ -1760,11 +1772,11 @@ fun IosBottomSheet(
                     .size(32.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "×",
-                        color = Color(0xFFDBE4EF),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium,
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = Color(0xFFDBE4EF),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
