@@ -1103,8 +1103,7 @@ fun PlayerScreen(
     var subsPanelMounted by remember { mutableStateOf(false) }
     var splitSheet by remember { mutableStateOf(PlayerSheet.SUBS) }
     val subsPanelProgress = remember { Animatable(0f) }
-    val splitSheetOpen = sheet == PlayerSheet.SUBS ||
-        sheet == PlayerSheet.AUDIO || sheet == PlayerSheet.FILTERS
+    val splitSheetOpen = sheet != null
     LaunchedEffect(splitSheetOpen, sheet) {
         if (splitSheetOpen) {
             splitSheet = sheet ?: PlayerSheet.SUBS
@@ -2410,6 +2409,23 @@ fun PlayerScreen(
                     val subtitleSplit = subsPanelMounted &&
                         splitSheet == PlayerSheet.SUBS
                     val stageWidthPx = size.width - 360.dp.toPx()
+                    if (subsPanelMounted && firstDown.position.x < stageWidthPx) {
+                        val targetHeight = if (subtitleSplit) {
+                            stageWidthPx * size.height / size.width
+                        } else {
+                            stageWidthPx / videoAspectRatio
+                        }.coerceAtMost(size.height.toFloat())
+                        val stageTop = (size.height - targetHeight) / 2f
+                        val stageBottom = stageTop + targetHeight
+                        if (firstDown.position.y < stageTop ||
+                            firstDown.position.y > stageBottom
+                        ) {
+                            waitForUpOrCancellation() ?: return@awaitEachGesture
+                            sheet = null
+                            controlsVisible = true
+                            return@awaitEachGesture
+                        }
+                    }
                     if (trimPanelMounted ||
                         (subsPanelMounted && !subtitleSplit) ||
                         (subtitleSplit && firstDown.position.x >= stageWidthPx)
@@ -3457,13 +3473,12 @@ fun PlayerScreen(
         // sheets stay mounted while the layout animates closed.
         if (sheet != null || subsPanelMounted) {
             val mode = sheet ?: splitSheet
-            val isSplitSheet = mode == PlayerSheet.SUBS ||
-                mode == PlayerSheet.AUDIO || mode == PlayerSheet.FILTERS
-            // EPISODES and PLAYLIST open as right-side drawers over the
-            // player; SUBS/AUDIO/FILTERS sit beside the shrunk player.
+            val isSplitSheet = true
+            // Every sheet sits beside the shrunk player, including
+            // Playlist (quality), Episodes/seasons and Subtitle lines.
             val isDrawer = true
             var sheetOffsetY by remember(mode) { mutableFloatStateOf(0f) }
-            val sheetScroll = rememberScrollState()
+            val sheetScroll = remember(mode) { androidx.compose.foundation.ScrollState(0) }
             // Season filter for the Episodes drawer.
             val drawerSeasons = remember(groups) {
                 groups.mapNotNull { it.season }.distinct().sorted()
@@ -3537,12 +3552,42 @@ fun PlayerScreen(
                         // detector was here before and fought the vertical
                         // scroll for the same gestures — scrolling felt stuck
                         // and the handle needed pixel-perfect touches.
+                        .pointerInput(mode) {
+                            // Right-swipe from the drawer's left edge
+                            // closes it. Edge-only, so sliders, season
+                            // pills and buttons inside never fight it.
+                            awaitEachGesture {
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                if (down.position.x > 48.dp.toPx()) {
+                                    return@awaitEachGesture
+                                }
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val change = event.changes.firstOrNull {
+                                        it.id == down.id
+                                    } ?: break
+                                    if (!change.pressed) break
+                                    val dx = change.position.x - down.position.x
+                                    val dy = kotlin.math.abs(
+                                        change.position.y - down.position.y,
+                                    )
+                                    if (dx > 72.dp.toPx() && dy < dx * 0.6f) {
+                                        sheet = null
+                                        controlsVisible = true
+                                        break
+                                    }
+                                }
+                            }
+                        }
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                         ) { /* consume taps: don't dismiss */ }
-                        .padding(16.dp)
-                        .verticalScroll(sheetScroll),
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 12.dp),
                 ) {
                     // Drag handle: only for bottom sheets (AUDIO). Drawers
                     // dismiss via the scrim tap.
@@ -3600,17 +3645,21 @@ fun PlayerScreen(
                             color = MsColors.TextPrimary,
                             modifier = Modifier.weight(1f),
                         )
-                        if (isSplitSheet) {
-                            PlayerIconButton(
-                                icon = Icons.Filled.OpenInFull,
-                                contentDescription = "Expand player",
-                                onClick = {
-                                    sheet = null
-                                    controlsVisible = true
-                                },
-                            )
-                        }
+                        PlayerIconButton(
+                            icon = Icons.Filled.Close,
+                            contentDescription = "Close drawer",
+                            onClick = {
+                                sheet = null
+                                controlsVisible = true
+                            },
+                        )
                     }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(sheetScroll)
+                            .padding(bottom = 16.dp),
+                    ) {
                     when (mode) {
                         PlayerSheet.FILTERS -> FiltersSheetContent(
                             preset = videoFilter,
@@ -4138,6 +4187,7 @@ fun PlayerScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }
