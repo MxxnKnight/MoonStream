@@ -130,6 +130,9 @@ import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsSlider
 import com.moon.moonstream.ui.components.MsToast
+import com.moon.moonstream.ui.components.SubtitleFolderBrowser
+import com.moon.moonstream.ui.components.SubtitleBrowserEntry
+import com.moon.moonstream.ui.components.SubtitleBrowserRoot
 import com.moon.moonstream.ui.components.SubtitleZipPicker
 import com.moon.moonstream.ui.components.ZipSubtitleEntry
 import com.moon.moonstream.ui.player.LocalSubUri
@@ -770,6 +773,98 @@ fun PlayerScreen(
     val externalSubFileState = remember { mutableStateOf<java.io.File?>(null) }
     var zipPicker by remember { mutableStateOf<SubtitleZipState?>(null) }
     var zipExtractingPath by remember { mutableStateOf<String?>(null) }
+    var subtitleBrowserOpen by remember { mutableStateOf(false) }
+    var subtitleBrowserRoots by remember {
+        mutableStateOf(loadSubtitleBrowserRoots(context))
+    }
+    var subtitleBrowserStack by remember {
+        mutableStateOf<List<SubtitleBrowserRoot>>(emptyList())
+    }
+    var subtitleBrowserEntries by remember {
+        mutableStateOf<List<SubtitleBrowserEntry>>(emptyList())
+    }
+    var subtitleBrowserLoading by remember { mutableStateOf(false) }
+
+    fun loadSubtitleBrowserFolder(folder: SubtitleBrowserRoot) {
+        subtitleBrowserLoading = true
+        ioScope.launch(Dispatchers.IO) {
+            val entries = try {
+                listSubtitleBrowserEntries(context, folder.uri)
+            } catch (e: Exception) {
+                AppLog.w("PLAYER", "Subtitle browser folder failed: ${e.message}")
+                emptyList()
+            }
+            withContext(Dispatchers.Main) {
+                subtitleBrowserEntries = entries
+                subtitleBrowserLoading = false
+            }
+        }
+    }
+
+    fun openSubtitleBrowserRoot(root: SubtitleBrowserRoot) {
+        subtitleBrowserStack = listOf(root)
+        subtitleBrowserEntries = emptyList()
+        loadSubtitleBrowserFolder(root)
+    }
+
+    fun handlePickedSubtitleUri(uri: Uri, name: String) {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        if (ext != "zip" && ext !in setOf("srt", "ass", "ssa", "vtt", "sub")) {
+            MsToast.show("Pick a subtitle file or ZIP")
+            return
+        }
+        val lang = entrySubIso ?: chosenSubLang?.let { LanguagePrefs.iso(it) } ?: "und"
+        ioScope.launch(Dispatchers.IO) {
+            try {
+                if (ext == "zip") {
+                    val entries = readZipSubtitleEntries(context, uri)
+                    withContext(Dispatchers.Main) {
+                        if (entries.isEmpty()) {
+                            MsToast.show("No subtitles inside that ZIP")
+                        } else {
+                            zipPicker = SubtitleZipState(uri, name, entries, lang)
+                        }
+                    }
+                } else {
+                    val input = context.contentResolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Could not open subtitle file")
+                    val bytes = input.use { readSubtitleBytesCapped(it) }
+                    val file = writePhoneSubtitleCache(context, name, bytes)
+                    withContext(Dispatchers.Main) {
+                        externalSubFileState.value?.delete()
+                        externalSubFileState.value = file
+                        externalSub = SubTrack(Uri.fromFile(file), name, lang)
+                        subtitleBrowserOpen = false
+                        AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
+                        MsToast.show(name)
+                    }
+                }
+            } catch (e: Exception) {
+                AppLog.w("PLAYER", "External subtitle load failed: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    MsToast.show("Couldn't load that subtitle file")
+                }
+            }
+        }
+    }
+
+    val subtitleTreePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+            )
+        } catch (e: Exception) {
+            AppLog.w("PLAYER", "Subtitle storage persist failed: ${e.message}")
+        }
+        val root = subtitleBrowserRootFor(context, uri)
+        subtitleBrowserRoots = saveSubtitleBrowserRoot(context, root)
+        subtitleBrowserOpen = true
+        openSubtitleBrowserRoot(root)
+    }
     val subPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -790,38 +885,7 @@ fun PlayerScreen(
             } catch (e: Exception) {
                 AppLog.w("PLAYER", "External sub persist permission failed: ${e.message}")
             }
-            val lang = entrySubIso ?: chosenSubLang?.let { LanguagePrefs.iso(it) } ?: "und"
-            ioScope.launch(Dispatchers.IO) {
-                try {
-                    if (ext == "zip") {
-                        val entries = readZipSubtitleEntries(context, uri)
-                        withContext(Dispatchers.Main) {
-                            if (entries.isEmpty()) {
-                                MsToast.show("No subtitles inside that ZIP")
-                            } else {
-                                zipPicker = SubtitleZipState(uri, name, entries, lang)
-                            }
-                        }
-                    } else {
-                        val input = context.contentResolver.openInputStream(uri)
-                            ?: throw java.io.IOException("Could not open subtitle file")
-                        val bytes = input.use { readSubtitleBytesCapped(it) }
-                        val file = writePhoneSubtitleCache(context, name, bytes)
-                        withContext(Dispatchers.Main) {
-                            externalSubFileState.value?.delete()
-                            externalSubFileState.value = file
-                            externalSub = SubTrack(Uri.fromFile(file), name, lang)
-                            AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
-                            MsToast.show(name)
-                        }
-                    }
-                } catch (e: Exception) {
-                    AppLog.w("PLAYER", "External subtitle load failed: ${e.message}")
-                    withContext(Dispatchers.Main) {
-                        MsToast.show("Couldn't load that subtitle file")
-                    }
-                }
-            }
+            handlePickedSubtitleUri(uri, name)
         } catch (e: Exception) {
             AppLog.w("PLAYER", "External subtitle picker failed: ${e.message}")
             MsToast.show("Couldn't load that subtitle file")
@@ -3751,10 +3815,12 @@ fun PlayerScreen(
                                 TrackRow(
                                     label = if (externalSub != null)
                                         "Phone file: ${externalSub!!.fileName}"
-                                    else "Load subtitle or ZIP…",
+                                    else "Browse subtitle files…",
                                     selected = false,
                                     onClick = {
-                                        subPicker.launch(arrayOf("*/*"))
+                                        subtitleBrowserRoots =
+                                            loadSubtitleBrowserRoots(context)
+                                        subtitleBrowserOpen = true
                                     },
                                 )
                                 // All subtitle lines (moon's pick 2026-11-10):
@@ -4123,6 +4189,43 @@ fun PlayerScreen(
             }
         }
 
+        if (subtitleBrowserOpen && zipPicker == null) {
+            SubtitleFolderBrowser(
+                roots = subtitleBrowserRoots,
+                path = subtitleBrowserStack.map { it.name },
+                entries = subtitleBrowserEntries,
+                loading = subtitleBrowserLoading,
+                onAddStorage = { subtitleTreePicker.launch(null) },
+                onOpenRoot = { openSubtitleBrowserRoot(it) },
+                onRemoveRoot = { root ->
+                    subtitleBrowserRoots = removeSubtitleBrowserRoot(context, root)
+                },
+                onOpenFolder = { entry ->
+                    val folder = SubtitleBrowserRoot(entry.uri, entry.name)
+                    subtitleBrowserStack = subtitleBrowserStack + folder
+                    subtitleBrowserEntries = emptyList()
+                    loadSubtitleBrowserFolder(folder)
+                },
+                onPickFile = { entry ->
+                    handlePickedSubtitleUri(entry.uri, entry.name)
+                },
+                onBack = {
+                    if (subtitleBrowserStack.size > 1) {
+                        val next = subtitleBrowserStack.dropLast(1)
+                        subtitleBrowserStack = next
+                        subtitleBrowserEntries = emptyList()
+                        loadSubtitleBrowserFolder(next.last())
+                    } else if (subtitleBrowserStack.size == 1) {
+                        subtitleBrowserStack = emptyList()
+                        subtitleBrowserEntries = emptyList()
+                    } else {
+                        subtitleBrowserOpen = false
+                    }
+                },
+                onDismiss = { subtitleBrowserOpen = false },
+            )
+        }
+
         zipPicker?.let { zipState ->
             SubtitleZipPicker(
                 zipName = zipState.zipName,
@@ -4143,6 +4246,7 @@ fun PlayerScreen(
                                 )
                                 zipExtractingPath = null
                                 zipPicker = null
+                                subtitleBrowserOpen = false
                                 sheet = null
                                 controlsVisible = true
                                 AppLog.i(
@@ -4307,6 +4411,109 @@ private fun extractZipSubtitle(
         }
     }
     throw java.io.IOException("Subtitle not found inside ZIP")
+}
+
+
+private const val SUBTITLE_BROWSER_PREFS = "subtitle_browser"
+private const val SUBTITLE_BROWSER_ROOTS = "roots"
+
+private fun loadSubtitleBrowserRoots(
+    context: android.content.Context,
+): List<SubtitleBrowserRoot> {
+    val raw = context.getSharedPreferences(SUBTITLE_BROWSER_PREFS, android.content.Context.MODE_PRIVATE)
+        .getStringSet(SUBTITLE_BROWSER_ROOTS, emptySet()).orEmpty()
+    return raw.mapNotNull { value ->
+        val parts = value.split("\n", limit = 2)
+        if (parts.size != 2) null
+        else SubtitleBrowserRoot(Uri.parse(parts[0]), parts[1])
+    }.sortedBy { it.name.lowercase() }
+}
+
+private fun saveSubtitleBrowserRoot(
+    context: android.content.Context,
+    root: SubtitleBrowserRoot,
+): List<SubtitleBrowserRoot> {
+    val roots = (loadSubtitleBrowserRoots(context)
+        .filterNot { it.uri == root.uri } + root)
+        .sortedBy { it.name.lowercase() }
+    context.getSharedPreferences(SUBTITLE_BROWSER_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putStringSet(
+            SUBTITLE_BROWSER_ROOTS,
+            roots.map { "${it.uri}\n${it.name}" }.toSet(),
+        )
+        .apply()
+    return roots
+}
+
+private fun removeSubtitleBrowserRoot(
+    context: android.content.Context,
+    root: SubtitleBrowserRoot,
+): List<SubtitleBrowserRoot> {
+    try {
+        context.contentResolver.releasePersistableUriPermission(
+            root.uri,
+            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
+        )
+    } catch (e: Exception) { /* root may already be gone */ }
+    val roots = loadSubtitleBrowserRoots(context).filterNot { it.uri == root.uri }
+    context.getSharedPreferences(SUBTITLE_BROWSER_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putStringSet(
+            SUBTITLE_BROWSER_ROOTS,
+            roots.map { "${it.uri}\n${it.name}" }.toSet(),
+        )
+        .apply()
+    return roots
+}
+
+private fun subtitleBrowserRootFor(
+    context: android.content.Context,
+    uri: Uri,
+): SubtitleBrowserRoot {
+    val docName = androidx.documentfile.provider.DocumentFile
+        .fromTreeUri(context, uri)?.name
+    val decoded = Uri.decode(uri.toString()).lowercase()
+    val name = when {
+        decoded.contains("primary:") || decoded.endsWith("primary") ->
+            if (docName.isNullOrBlank() || docName == "primary") {
+                "Internal storage"
+            } else {
+                "Internal storage · $docName"
+            }
+        docName.isNullOrBlank() -> "External storage"
+        else -> "External storage · $docName"
+    }
+    return SubtitleBrowserRoot(uri, name)
+}
+
+private fun listSubtitleBrowserEntries(
+    context: android.content.Context,
+    uri: Uri,
+): List<SubtitleBrowserEntry> {
+    val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
+        ?: return emptyList()
+    return folder.listFiles()
+        .mapNotNull { doc ->
+            val name = doc.name ?: return@mapNotNull null
+            if (name.startsWith(".")) return@mapNotNull null
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (!doc.isDirectory && ext != "zip" &&
+                ext !in setOf("srt", "ass", "ssa", "vtt", "sub")
+            ) {
+                return@mapNotNull null
+            }
+            SubtitleBrowserEntry(
+                uri = doc.uri,
+                name = name,
+                isDirectory = doc.isDirectory,
+                sizeBytes = if (doc.isDirectory) 0L else doc.length(),
+            )
+        }
+        .sortedWith(
+            compareBy<SubtitleBrowserEntry> { !it.isDirectory }
+                .thenBy { it.name.lowercase() },
+        )
 }
 
 /** Display name of a content:// Uri (system file picker), or null. */
