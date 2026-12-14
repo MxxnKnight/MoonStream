@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.moon.moonstream.index.db.MediaItemEntity
 import com.moon.moonstream.index.db.MsDatabase
+import com.moon.moonstream.index.db.isAdultTitle
 import com.moon.moonstream.index.db.resolvePick
 import com.moon.moonstream.index.db.StreamFileEntity
 import com.moon.moonstream.index.db.SubtitleFileEntity
@@ -108,6 +109,7 @@ import com.moon.moonstream.ui.components.MetaPick
 import com.moon.moonstream.ui.components.MsCard
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsTextField
+import com.moon.moonstream.ui.components.MsTagBadge
 import com.moon.moonstream.ui.components.QualityChip
 import com.moon.moonstream.ui.model.formatBytes
 import com.moon.moonstream.ui.model.CreatePrefill
@@ -558,6 +560,7 @@ fun DetailScreen(
                 genres = full?.genres?.takeIf { it.isNotEmpty() }?.joinToString(",") ?: m.genres,
                 originalLanguage = full?.originalLanguage ?: m.originalLanguage,
                 country = full?.country ?: m.country,
+                isAdult = full?.isAdult ?: picked.isAdult ?: m.isAdult,
                 now = System.currentTimeMillis(),
             )
             AppLog.i("DETAIL", "Fix Metadata: '${m.title}' -> '${full?.title ?: picked.title}' (${full?.imdbId ?: picked.imdbId ?: "no id"})")
@@ -612,6 +615,7 @@ fun DetailScreen(
                 genres = full.genres?.takeIf { it.isNotEmpty() }?.joinToString(",") ?: m.genres,
                 originalLanguage = full.originalLanguage ?: m.originalLanguage,
                 country = full.country ?: m.country,
+                isAdult = full.isAdult ?: m.isAdult,
                 now = System.currentTimeMillis(),
             )
             AppLog.i("DETAIL", "Refresh metadata: '${m.title}' (re-matched as '${full.title}')")
@@ -704,6 +708,10 @@ fun DetailScreen(
                         posterUrl = full?.posterUrl ?: picked.posterUrl,
                         backdropUrl = full?.backdropUrl,
                         overview = full?.overview ?: picked.overview,
+                        genres = full?.genres?.joinToString(","),
+                        originalLanguage = full?.originalLanguage,
+                        country = full?.country,
+                        isAdult = full?.isAdult ?: picked.isAdult,
                         totalSize = 0L,
                         episodeCount = 0,
                         fileCount = 0,
@@ -874,11 +882,26 @@ fun DetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "${m.year ?: "—"} · ${m.type.replaceFirstChar { it.uppercase() }}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MsColors.TextSecondary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "${m.year ?: "—"} · ${m.type.replaceFirstChar { it.uppercase() }}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MsColors.TextSecondary,
+                    )
+                    if (m.isAdultTitle()) {
+                        MsTagBadge("18+", color = Color(0xFFFF453A))
+                    }
+                }
+                if (!m.genres.isNullOrBlank()) {
+                    Text(
+                        m.genres!!.split(',').joinToString(" · ") { it.trim() },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MsColors.TextSecondary,
+                    )
+                }
                 Text(
                     totalsLine,
                     style = MaterialTheme.typography.bodyMedium,

@@ -199,7 +199,7 @@ interface MediaDao {
                isCustom = 1, imdbId = NULL, tmdbId = NULL,
                kitsuId = NULL, anilistId = NULL,
                posterUrl = NULL, backdropUrl = NULL, overview = NULL,
-               genres = NULL, originalLanguage = NULL, country = NULL,
+               genres = NULL, originalLanguage = NULL, country = NULL, isAdult = NULL,
                updatedAt = :now
            WHERE id = :id""",
     )
@@ -212,7 +212,7 @@ interface MediaDao {
                backdropUrl = :backdropUrl,
                overview = :overview, stremioId = :stremioId, type = :type,
                genres = :genres, originalLanguage = :originalLanguage,
-               country = :country, updatedAt = :now
+               country = :country, isAdult = :isAdult, updatedAt = :now
            WHERE id = :id""",
     )
     suspend fun updateMetadata(
@@ -230,6 +230,7 @@ interface MediaDao {
         genres: String?,
         originalLanguage: String?,
         country: String?,
+        isAdult: Boolean?,
         now: Long,
     )
 

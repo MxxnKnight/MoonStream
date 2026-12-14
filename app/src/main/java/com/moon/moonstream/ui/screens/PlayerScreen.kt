@@ -1606,7 +1606,7 @@ fun PlayerScreen(
                 val m = db.mediaDao().getById(mediaId) ?: return@withContext
                 if (m.isCustom) return@withContext
                 if (!m.genres.isNullOrBlank() && !m.originalLanguage.isNullOrBlank() &&
-                    !m.country.isNullOrBlank()
+                    !m.country.isNullOrBlank() && m.isAdult != null
                 ) return@withContext
                 val key = ScanPrefs.getTmdbKey(context)
                 val omdbKey = ScanPrefs.getOmdbKey(context)
@@ -1637,6 +1637,7 @@ fun PlayerScreen(
                     genres = newGenres,
                     originalLanguage = newLang,
                     country = newCountry,
+                    isAdult = full.isAdult ?: m.isAdult,
                     // Watching must not bump Recently added order.
                     now = m.updatedAt,
                 )
@@ -1646,6 +1647,7 @@ fun PlayerScreen(
                     "genres".takeIf { m.genres.isNullOrBlank() && !newGenres.isNullOrBlank() },
                     "language".takeIf { m.originalLanguage.isNullOrBlank() && !newLang.isNullOrBlank() },
                     "country".takeIf { m.country.isNullOrBlank() && !newCountry.isNullOrBlank() },
+                    "18+".takeIf { m.isAdult == null && full.isAdult != null },
                 )
                 if (filled.isNotEmpty()) {
                     AppLog.i("PLAYER", "Auto-refresh filled ${filled.joinToString(", ")} for '${m.title}'")

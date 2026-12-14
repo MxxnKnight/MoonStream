@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.moon.moonstream.index.db.MediaItemEntity
+import com.moon.moonstream.index.db.isAdultTitle
 import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.ui.components.BareIconButton
 import com.moon.moonstream.ui.components.LimePillButton
@@ -135,6 +136,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
     var subLangFilter by remember { mutableStateOf("Any") }
     var audioLang by remember { mutableStateOf("Any") }
     var dubFilter by remember { mutableStateOf("Any") }
+    var contentFilter by remember { mutableStateOf("Any") }
     var sort by remember { mutableStateOf("Recently added") }
 
     // Multi-select state — Select button or long-press; bottom action bar.
@@ -220,7 +222,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
     // recomposition (scrolling, animations). Now only when an input changes.
     val filtered = remember(
         allItems, segment, query, qualityIds, subFilter, subIds, subLangIds,
-        audioLangIds, dubFilter, dubIds, origIds, sort,
+        audioLangIds, dubFilter, dubIds, origIds, contentFilter, sort,
     ) { allItems.filter { t ->
         // Hide is gone (moon's 2026-11-14): the HIDDEN tab is now CUSTOM.
         val matchesSegment = when (segment) {
@@ -245,8 +247,13 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
             "Original audio" -> origIds?.contains(t.id) == true
             else -> true
         }
+        val matchesContent = when (contentFilter) {
+            "18+ only" -> t.isAdultTitle()
+            "Hide 18+" -> !t.isAdultTitle()
+            else -> true
+        }
         matchesSegment && matchesQuery && matchesQuality && matchesSubs && matchesSubLang &&
-            matchesAudioLang && matchesDub
+            matchesAudioLang && matchesDub && matchesContent
     }.let { list ->
         when (sort) {
             "Title A–Z" -> list.sortedBy { it.title.lowercase() }
@@ -669,6 +676,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
             subLangFilter = subLangFilter, onSubLangFilter = { subLangFilter = it },
             audioLang = audioLang, onAudioLang = { audioLang = it },
             dubFilter = dubFilter, onDubFilter = { dubFilter = it },
+            contentFilter = contentFilter, onContentFilter = { contentFilter = it },
             sort = sort, onSort = { sort = it },
             onDismiss = { showFilters = false },
         )
@@ -833,6 +841,7 @@ private fun FilterSheet(
     subLangFilter: String, onSubLangFilter: (String) -> Unit,
     audioLang: String, onAudioLang: (String) -> Unit,
     dubFilter: String, onDubFilter: (String) -> Unit,
+    contentFilter: String, onContentFilter: (String) -> Unit,
     sort: String, onSort: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -853,6 +862,7 @@ private fun FilterSheet(
                 audioLang, onAudioLang,
             )
             FilterRow("Dub", listOf("Any", "Dubbed", "Original audio"), dubFilter, onDubFilter)
+            FilterRow("Content", listOf("Any", "18+ only", "Hide 18+"), contentFilter, onContentFilter)
             FilterRow("Sort", listOf("Recently added", "Title A–Z", "Year", "Size"), sort, onSort)
             LimePillButton(
                 text = "Apply filters",

@@ -59,7 +59,17 @@ data class MediaItemEntity(
     /** Country ISO code (e.g. "IN", "US", "KR"), for Watch Stats By
      * country. Null = indexed before v16 or the provider had none. */
     val country: String? = null,
+    /** Provider says this is an adult / erotic title (moon's 2026-12-14).
+     * Null = not checked yet; Detail refresh / play refresh fills it. */
+    val isAdult: Boolean? = null,
 )
+
+/** 18+ for Detail + Library filter. Stored provider flag first; genre
+ * names cover older entries indexed before isAdult existed. */
+fun MediaItemEntity.isAdultTitle(): Boolean =
+    isAdult == true || genres.orEmpty().split(',').any {
+        it.trim().lowercase() in setOf("erotic", "erotica", "hentai", "adult")
+    }
 
 /** One Telegram file attached to a media item. */
 @Entity(

@@ -82,6 +82,8 @@ data class MetaPick(
      * apply step attaches to this exact entry instead of re-guessing
      * by title. Null for provider picks. */
     val mediaId: Long? = null,
+    val isAdult: Boolean? = null,
+    val genres: List<String>? = null,
 )
 
 /**
@@ -528,6 +530,8 @@ fun MetadataFixSheet(
                                     action = "new-episode",
                                     type = pickType,
                                     mediaId = selected?.mediaId,
+                                    isAdult = selected?.isAdult,
+                                    genres = selected?.genres,
                                 ),
                             )
                         },
@@ -548,6 +552,8 @@ fun MetadataFixSheet(
                                     action = "new-entry",
                                     type = pickType,
                                     mediaId = selected?.mediaId,
+                                    isAdult = selected?.isAdult,
+                                    genres = selected?.genres,
                                 ),
                             )
                         },
@@ -572,6 +578,8 @@ fun MetadataFixSheet(
                                 overview = it.overview,
                                 type = pickType,
                                 mediaId = it.mediaId,
+                                isAdult = it.isAdult,
+                                genres = it.genres,
                             ),
                         )
                     }

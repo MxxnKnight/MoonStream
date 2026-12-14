@@ -845,6 +845,7 @@ object ScanManager {
                     genres = meta?.genres?.joinToString(","),
                     originalLanguage = meta?.originalLanguage,
                     country = meta?.country,
+                    isAdult = meta?.isAdult,
                     totalSize = 0L,
                     episodeCount = 0,
                     fileCount = 0,

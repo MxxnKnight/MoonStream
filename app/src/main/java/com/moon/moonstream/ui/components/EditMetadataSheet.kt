@@ -111,6 +111,7 @@ fun EditMetadataSheet(
                     genres = media.genres,
                     originalLanguage = media.originalLanguage,
                     country = media.country,
+                    isAdult = media.isAdult,
                     now = System.currentTimeMillis(),
                 )
                 // Attach the picked files (same shape as the LINK flow:

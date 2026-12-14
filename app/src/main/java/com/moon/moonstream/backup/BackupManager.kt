@@ -178,6 +178,7 @@ object BackupManager {
                     .put("genres", m.genres)
                     .put("originalLanguage", m.originalLanguage)
                     .put("country", m.country)
+                    .put("isAdult", m.isAdult)
             }))
             .put("stream_files", arr(db.streamDao().getAll().map { f ->
                 JSONObject()
@@ -318,6 +319,7 @@ object BackupManager {
                     genres = o.optString("genres", null),
                     originalLanguage = o.optString("originalLanguage", null),
                     country = o.optString("country", null),
+                    isAdult = if (o.isNull("isAdult")) null else o.optBoolean("isAdult"),
                 )
                 val newId = db.mediaDao().upsert(entity)
                 // upsert() with id=0 returns the new row id; with an existing

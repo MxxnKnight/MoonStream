@@ -46,6 +46,8 @@ data class EnrichedMeta(
     /** Country ISO code (e.g. "IN", "US", "KR"), for Watch Stats By
      * country. Null when the provider did not return one. */
     val country: String? = null,
+    /** Provider adult / erotic flag for the 18+ tag + filter. */
+    val isAdult: Boolean? = null,
     /** 0.0–1.0 match confidence. Below 0.75 the file goes to unmatched. */
     val confidence: Double = 1.0,
     /** Library row id when this result came from the local library (the
@@ -160,6 +162,11 @@ object MetadataMatcher {
         if (n.length == 2) return n.uppercase()
         return COUNTRY_NAME_TO_ISO[n.lowercase()] ?: n
     }
+    private fun adultFromGenres(genres: List<String>?): Boolean =
+        genres.orEmpty().any {
+            it.trim().lowercase() in setOf("erotic", "erotica", "hentai", "adult")
+        }
+
     /** A JSON array of genre name strings → list, or null when empty. */
     private fun jsonGenres(obj: JSONObject, key: String = "genres"): List<String>? {
         val arr = obj.optJSONArray(key) ?: return null
@@ -375,6 +382,7 @@ object MetadataMatcher {
             genres = tmdbGenres(best),
             originalLanguage = best.optString("original_language").takeIf { it.isNotBlank() },
             country = tmdbCountry(best, kind),
+            isAdult = best.optBoolean("adult") || adultFromGenres(tmdbGenres(best)),
             confidence = bestScore.coerceIn(0.0, 1.0),
         )
     }
@@ -459,6 +467,7 @@ object MetadataMatcher {
             // the play-time refresh "filled" nothing for IMDb-id entries.
             genres = jsonGenres(root),
             country = isoCountry(root.optString("country")),
+            isAdult = adultFromGenres(jsonGenres(root)),
             confidence = 1.0, // direct ID lookup = highest confidence
         )
     }
@@ -493,6 +502,11 @@ object MetadataMatcher {
                     (0 until arr.length()).mapNotNull { arr.optString(it).takeIf { s -> s.isNotBlank() } }
                         .takeIf { it.isNotEmpty() }
                 },
+                isAdult = adultFromGenres(
+                    obj.optJSONArray("genres")?.let { arr ->
+                        (0 until arr.length()).map { arr.optString(it) }
+                    },
+                ),
                 // Cinemeta catalog is already ranked by relevance; use title
                 // similarity as the confidence.
                 confidence = similarity(query, name).coerceIn(0.0, 1.0),
@@ -529,6 +543,7 @@ object MetadataMatcher {
                 genres = tmdbGenres(obj),
                 originalLanguage = obj.optString("original_language").takeIf { it.isNotBlank() },
                 country = tmdbCountry(obj, kind),
+                isAdult = obj.optBoolean("adult") || adultFromGenres(tmdbGenres(obj)),
             )
         }
     }
@@ -693,6 +708,7 @@ object MetadataMatcher {
                     genres = jsonGenres(show),
                     originalLanguage = isoLanguage(show.optString("language")),
                     country = tvCountry,
+                    isAdult = adultFromGenres(jsonGenres(show)),
                     confidence = score.coerceIn(0.0, 1.0),
                 )
             }
@@ -783,11 +799,15 @@ object MetadataMatcher {
                     val y = item.optInt("year", -1).takeIf { it > 0 }?.toString()
                     // Stats fields (moon's 2026-11-18): Jikan sends genres;
                     // anime is Japanese by definition (same as Kitsu).
-                    val jikanGenres = item.optJSONArray("genres")?.let { arr ->
-                        (0 until arr.length()).mapNotNull {
-                            arr.optJSONObject(it)?.optString("name")?.takeIf { s -> s.isNotBlank() }
-                        }.takeIf { it.isNotEmpty() }
-                    }
+                    val jikanGenres = listOf("genres", "explicit_genres")
+                        .flatMap { key ->
+                            item.optJSONArray(key)?.let { arr ->
+                                (0 until arr.length()).mapNotNull {
+                                    arr.optJSONObject(it)?.optString("name")
+                                        ?.takeIf { s -> s.isNotBlank() }
+                                }
+                            }.orEmpty()
+                        }.distinct().takeIf { it.isNotEmpty() }
                     best = EnrichedMeta(
                         title = bestTitle,
                         year = y,
@@ -799,6 +819,8 @@ object MetadataMatcher {
                         genres = jikanGenres,
                         originalLanguage = "ja",
                         country = "JP",
+                        isAdult = item.optString("rating").startsWith("Rx") ||
+                            adultFromGenres(jikanGenres),
                         confidence = s.coerceIn(0.0, 1.0),
                     )
                 }
@@ -852,6 +874,8 @@ object MetadataMatcher {
             genres = omdbGenres,
             originalLanguage = omdbLang,
             country = omdbCountry,
+            isAdult = root.optString("Rated").uppercase() in setOf("NC-17", "X") ||
+                adultFromGenres(omdbGenres),
             confidence = sim.coerceIn(0.0, 1.0),
         )
     }
@@ -938,6 +962,8 @@ object MetadataMatcher {
             // Anime is Japanese by definition (Kitsu is an anime DB).
             originalLanguage = "ja",
             country = "JP",
+            isAdult = best.optBoolean("nsfw") ||
+                best.optString("ageRating").uppercase() == "R18",
             confidence = bestScore.coerceIn(0.0, 1.0),
         )
     }
@@ -958,6 +984,8 @@ object MetadataMatcher {
                     ?: root.optString("background").takeIf { it.isNotBlank() },
                 overview = meta.overview
                     ?: root.optString("description").takeIf { it.isNotBlank() },
+                genres = meta.genres ?: jsonGenres(root),
+                isAdult = meta.isAdult ?: adultFromGenres(jsonGenres(root)),
             )
         } catch (e: Exception) {
             Log.d(TAG, "cinemeta enrich failed: ${e.message}")
