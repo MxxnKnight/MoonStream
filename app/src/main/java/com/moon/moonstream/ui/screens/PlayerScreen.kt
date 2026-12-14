@@ -130,6 +130,8 @@ import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsSlider
 import com.moon.moonstream.ui.components.MsToast
+import com.moon.moonstream.ui.components.SubtitleZipPicker
+import com.moon.moonstream.ui.components.ZipSubtitleEntry
 import com.moon.moonstream.ui.player.LocalSubUri
 import com.moon.moonstream.ui.player.MsDataSourceFactory
 import com.moon.moonstream.ui.player.PlayerUrls
@@ -765,6 +767,9 @@ fun PlayerScreen(
     // down during a media-item rebuild. Delay/sync shift SRT/VTT through
     // LocalSubUri below.
     var externalSub by remember { mutableStateOf<SubTrack?>(null) }
+    val externalSubFileState = remember { mutableStateOf<java.io.File?>(null) }
+    var zipPicker by remember { mutableStateOf<SubtitleZipState?>(null) }
+    var zipExtractingPath by remember { mutableStateOf<String?>(null) }
     val subPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -773,8 +778,8 @@ fun PlayerScreen(
             val name = contentResolverDisplayName(context, uri)
                 ?: uri.lastPathSegment?.substringAfterLast('/') ?: "subtitle.srt"
             val ext = name.substringAfterLast('.', "").lowercase()
-            if (ext !in setOf("srt", "ass", "ssa", "vtt", "sub")) {
-                MsToast.show("Not a subtitle file (.srt, .ass, .vtt)")
+            if (ext != "zip" && ext !in setOf("srt", "ass", "ssa", "vtt", "sub")) {
+                MsToast.show("Pick a subtitle file or ZIP")
                 return@rememberLauncherForActivityResult
             }
             try {
@@ -783,46 +788,32 @@ fun PlayerScreen(
                     android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             } catch (e: Exception) {
-                // The copy below only needs this session's grant.
                 AppLog.w("PLAYER", "External sub persist permission failed: ${e.message}")
             }
-            // Language: the preferred subtitle language, so Media3 picks this
-            // file automatically. "und" when nothing is preferred.
             val lang = entrySubIso ?: chosenSubLang?.let { LanguagePrefs.iso(it) } ?: "und"
             ioScope.launch(Dispatchers.IO) {
                 try {
-                    val input = context.contentResolver.openInputStream(uri)
-                        ?: throw java.io.IOException("Could not open subtitle file")
-                    val bytes = input.use { stream ->
-                        val out = java.io.ByteArrayOutputStream()
-                        val buffer = ByteArray(8192)
-                        while (true) {
-                            val read = stream.read(buffer)
-                            if (read == -1) break
-                            if (read > 0) {
-                                out.write(buffer, 0, read)
-                                if (out.size() > LocalSubUri.MAX_BYTES) {
-                                    throw java.io.IOException("Subtitle file is too large")
-                                }
+                    if (ext == "zip") {
+                        val entries = readZipSubtitleEntries(context, uri)
+                        withContext(Dispatchers.Main) {
+                            if (entries.isEmpty()) {
+                                MsToast.show("No subtitles inside that ZIP")
+                            } else {
+                                zipPicker = SubtitleZipState(uri, name, entries, lang)
                             }
                         }
-                        out.toByteArray()
-                    }
-                    if (bytes.isEmpty()) {
-                        throw java.io.IOException("Subtitle file is empty")
-                    }
-                    val dir = java.io.File(context.cacheDir, "phone-subtitles")
-                    if (!dir.exists()) dir.mkdirs()
-                    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
-                    val file = java.io.File(
-                        dir,
-                        "${System.currentTimeMillis()}-$safeName",
-                    )
-                    file.writeBytes(bytes)
-                    withContext(Dispatchers.Main) {
-                        externalSub = SubTrack(Uri.fromFile(file), name, lang)
-                        AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
-                        MsToast.show(name)
+                    } else {
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: throw java.io.IOException("Could not open subtitle file")
+                        val bytes = input.use { readSubtitleBytesCapped(it) }
+                        val file = writePhoneSubtitleCache(context, name, bytes)
+                        withContext(Dispatchers.Main) {
+                            externalSubFileState.value?.delete()
+                            externalSubFileState.value = file
+                            externalSub = SubTrack(Uri.fromFile(file), name, lang)
+                            AppLog.i("PLAYER", "External subtitle loaded: $name ($lang)")
+                            MsToast.show(name)
+                        }
                     }
                 } catch (e: Exception) {
                     AppLog.w("PLAYER", "External subtitle load failed: ${e.message}")
@@ -1787,6 +1778,16 @@ fun PlayerScreen(
                     // folder kept growing past what any clear could reach.
                     StorageJanitor.clearPlaybackCache(context)
                     ServedFiles.maybeSweep()
+                } catch (e: Exception) { /* never break close */ }
+            }
+            // Phone/ZIP subtitle cache copy dies with the player
+            // (moon's ask 2026-12-14): extracted subtitles must not fill
+            // phone storage after watching.
+            val phoneSubDir = java.io.File(context.cacheDir, "phone-subtitles")
+            playerCloseScope.launch(Dispatchers.IO) {
+                try {
+                    phoneSubDir.listFiles()?.forEach { it.delete() }
+                    AppLog.i("PLAYER", "closed — phone subtitle cache cleared")
                 } catch (e: Exception) { /* never break close */ }
             }
             player.release()
@@ -3750,7 +3751,7 @@ fun PlayerScreen(
                                 TrackRow(
                                     label = if (externalSub != null)
                                         "Phone file: ${externalSub!!.fileName}"
-                                    else "Load from phone…",
+                                    else "Load subtitle or ZIP…",
                                     selected = false,
                                     onClick = {
                                         subPicker.launch(arrayOf("*/*"))
@@ -4122,6 +4123,46 @@ fun PlayerScreen(
             }
         }
 
+        zipPicker?.let { zipState ->
+            SubtitleZipPicker(
+                zipName = zipState.zipName,
+                entries = zipState.entries,
+                extractingPath = zipExtractingPath,
+                onDismiss = { if (zipExtractingPath == null) zipPicker = null },
+                onPick = { entry ->
+                    zipExtractingPath = entry.path
+                    ioScope.launch(Dispatchers.IO) {
+                        try {
+                            val bytes = extractZipSubtitle(context, zipState.uri, entry.path)
+                            val file = writePhoneSubtitleCache(context, entry.fileName, bytes)
+                            withContext(Dispatchers.Main) {
+                                externalSubFileState.value?.delete()
+                                externalSubFileState.value = file
+                                externalSub = SubTrack(
+                                    Uri.fromFile(file), entry.fileName, zipState.language,
+                                )
+                                zipExtractingPath = null
+                                zipPicker = null
+                                sheet = null
+                                controlsVisible = true
+                                AppLog.i(
+                                    "PLAYER",
+                                    "ZIP subtitle loaded: ${entry.path} from ${zipState.zipName}",
+                                )
+                                MsToast.show(entry.fileName)
+                            }
+                        } catch (e: Exception) {
+                            AppLog.w("PLAYER", "ZIP subtitle extract failed: ${e.message}")
+                            withContext(Dispatchers.Main) {
+                                zipExtractingPath = null
+                                MsToast.show("Couldn't extract that subtitle")
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
         // Playback error: show what failed + retry (never a silent black).
         if (playerError != null) {
             Box(
@@ -4179,6 +4220,94 @@ fun PlayerScreen(
 
 /** One subtitle track: where the bytes come from, its name, its language. */
 internal data class SubTrack(val uri: Uri, val fileName: String, val language: String)
+
+private data class SubtitleZipState(
+    val uri: Uri,
+    val zipName: String,
+    val entries: List<ZipSubtitleEntry>,
+    val language: String,
+)
+
+private fun readSubtitleBytesCapped(input: java.io.InputStream): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    while (true) {
+        val read = input.read(buffer)
+        if (read == -1) break
+        if (read > 0) {
+            out.write(buffer, 0, read)
+            if (out.size() > LocalSubUri.MAX_BYTES) {
+                throw java.io.IOException("Subtitle file is too large")
+            }
+        }
+    }
+    if (out.size() == 0) throw java.io.IOException("Subtitle file is empty")
+    return out.toByteArray()
+}
+
+private fun writePhoneSubtitleCache(
+    context: android.content.Context,
+    name: String,
+    bytes: ByteArray,
+): java.io.File {
+    val dir = java.io.File(context.cacheDir, "phone-subtitles")
+    if (!dir.exists()) dir.mkdirs()
+    val safeName = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+    val file = java.io.File(dir, "${System.currentTimeMillis()}-$safeName")
+    file.writeBytes(bytes)
+    return file
+}
+
+private fun readZipSubtitleEntries(
+    context: android.content.Context,
+    uri: Uri,
+): List<ZipSubtitleEntry> {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw java.io.IOException("Could not open ZIP file")
+    val entries = mutableListOf<ZipSubtitleEntry>()
+    input.use { stream ->
+        java.util.zip.ZipInputStream(stream).use { zip ->
+            var entry = zip.nextEntry
+            var scanned = 0
+            while (entry != null && scanned < 10_000) {
+                scanned++
+                val path = entry.name.replace('\\', '/')
+                val fileName = path.substringAfterLast('/')
+                val ext = fileName.substringAfterLast('.', "").lowercase()
+                if (!entry.isDirectory && ext in setOf("srt", "ass", "ssa", "vtt", "sub") &&
+                    !path.startsWith("__MACOSX/") && !fileName.startsWith("._")
+                ) {
+                    entries += ZipSubtitleEntry(path, entry.size)
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+    }
+    return entries
+}
+
+private fun extractZipSubtitle(
+    context: android.content.Context,
+    uri: Uri,
+    entryPath: String,
+): ByteArray {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: throw java.io.IOException("Could not open ZIP file")
+    input.use { stream ->
+        java.util.zip.ZipInputStream(stream).use { zip ->
+            var entry = zip.nextEntry
+            while (entry != null) {
+                if (entry.name.replace('\\', '/') == entryPath) {
+                    return readSubtitleBytesCapped(zip)
+                }
+                zip.closeEntry()
+                entry = zip.nextEntry
+            }
+        }
+    }
+    throw java.io.IOException("Subtitle not found inside ZIP")
+}
 
 /** Display name of a content:// Uri (system file picker), or null. */
 private fun contentResolverDisplayName(context: android.content.Context, uri: Uri): String? {
