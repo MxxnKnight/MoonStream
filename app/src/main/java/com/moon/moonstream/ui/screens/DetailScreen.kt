@@ -895,13 +895,6 @@ fun DetailScreen(
                         MsTagBadge("18+", color = Color(0xFFFF453A))
                     }
                 }
-                if (!m.genres.isNullOrBlank()) {
-                    Text(
-                        m.genres!!.split(',').joinToString(" · ") { it.trim() },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MsColors.TextSecondary,
-                    )
-                }
                 Text(
                     totalsLine,
                     style = MaterialTheme.typography.bodyMedium,
