@@ -82,6 +82,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -151,6 +155,28 @@ fun SeriesSeasons(
     val seasonFiles = bySeason[season].orEmpty()
     val byEpisode = seasonFiles.groupBy { it.episode }
     val episodes = byEpisode.keys.sortedBy { it ?: Int.MAX_VALUE }
+    // Missing episodes (moon's pick 2026-12-15): gaps in the indexed
+    // episode numbers show as dashed placeholder cards in place.
+    // Absolute-numbered anime can start at a huge episode number, so a
+    // season starting past 50 only checks gaps between its own first
+    // and last episode instead of inventing hundreds of missing cards.
+    val numbered = episodes.filterNotNull()
+    val missingEpisodes: List<Int> = if (season == 0 || numbered.isEmpty()) {
+        emptyList()
+    } else {
+        val first = numbered.min()
+        val last = numbered.max()
+        val start = if (first <= 50) 1 else first
+        (start..last).filter { it !in byEpisode }
+    }
+    val shownEpisodes: List<Int?> = if (missingEpisodes.isEmpty()) {
+        episodes
+    } else {
+        val first = numbered.min()
+        val last = numbered.max()
+        val start = if (first <= 50) 1 else first
+        (start..last).toList() + episodes.filter { it == null }
+    }
 
     if (seasons.size > 1) {
         Row(
@@ -190,8 +216,20 @@ fun SeriesSeasons(
         )
     }
 
-    episodes.forEach { ep ->
+    if (missingEpisodes.isNotEmpty()) {
+        Text(
+            "Missing ${formatEpisodeRanges(missingEpisodes)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.TextSecondary,
+        )
+    }
+
+    shownEpisodes.forEach { ep ->
         val epFiles = byEpisode[ep].orEmpty()
+        if (ep != null && epFiles.isEmpty()) {
+            MissingEpisodeCard(episode = ep)
+            return@forEach
+        }
         val epSubs = subtitles.filter { it.season == season && it.episode == ep }
         EpisodeCard(
             season = season,
@@ -207,6 +245,64 @@ fun SeriesSeasons(
             watchedAt = watchedAt,
             watchRows = watchList.filter { row -> epFiles.any { it.id == row.streamFileId } },
             onSetEpisode = onSetEpisode,
+        )
+    }
+}
+
+
+/** Compact missing list: 5, 6, 8–16, 18. */
+private fun formatEpisodeRanges(episodes: List<Int>): String {
+    if (episodes.isEmpty()) return ""
+    val parts = mutableListOf<String>()
+    var start = episodes.first()
+    var prev = episodes.first()
+    for (ep in episodes.drop(1)) {
+        if (ep == prev + 1) {
+            prev = ep
+        } else {
+            parts += if (start == prev) "$start" else "$start–$prev"
+            start = ep
+            prev = ep
+        }
+    }
+    parts += if (start == prev) "$start" else "$start–$prev"
+    return parts.joinToString(", ")
+}
+
+/** Dashed grey placeholder for an episode missing from the season. */
+@Composable
+private fun MissingEpisodeCard(episode: Int) {
+    val borderColor = MsColors.CardBorder
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(0.62f)
+            .drawBehind {
+                drawRoundRect(
+                    color = borderColor,
+                    cornerRadius = CornerRadius(18.dp.toPx(), 18.dp.toPx()),
+                    style = Stroke(
+                        width = 1.5.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(10f, 8f),
+                            0f,
+                        ),
+                    ),
+                )
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "Episode $episode",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MsColors.TextSecondary,
+        )
+        Text(
+            "Missing",
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.TextSecondary,
         )
     }
 }
