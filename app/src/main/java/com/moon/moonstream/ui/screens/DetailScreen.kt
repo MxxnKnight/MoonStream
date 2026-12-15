@@ -1025,6 +1025,7 @@ fun DetailScreen(
                         }
                     },
                     watchedAt = watchedAt,
+                    watchList = watchList,
                     onSetEpisode = { setEpisodeFile = it },
                 )
             } else {

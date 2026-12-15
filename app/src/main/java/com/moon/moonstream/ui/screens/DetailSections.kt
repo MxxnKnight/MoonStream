@@ -80,6 +80,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moon.moonstream.index.db.MediaItemEntity
 import com.moon.moonstream.index.db.StreamFileEntity
+import com.moon.moonstream.index.db.WatchProgressEntity
 import com.moon.moonstream.index.db.SubtitleFileEntity
 import com.moon.moonstream.index.parse.SplitFiles
 import com.moon.moonstream.index.parse.normalizeTitle
@@ -131,6 +133,7 @@ fun SeriesSeasons(
     onUnlinkSub: (SubtitleFileEntity) -> Unit,
     /** streamFileId -> last playedAt, for "watched X ago" (moon's design 2026-11-02). */
     watchedAt: Map<Long, Long> = emptyMap(),
+    watchList: List<WatchProgressEntity> = emptyList(),
     /** Manual season/episode assignment (moon's pick 2026-11-02). */
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
 ) {
@@ -202,6 +205,7 @@ fun SeriesSeasons(
             onOpenExternal = onOpenExternal,
             onUnlinkSub = onUnlinkSub,
             watchedAt = watchedAt,
+            watchRows = watchList.filter { row -> epFiles.any { it.id == row.streamFileId } },
             onSetEpisode = onSetEpisode,
         )
     }
@@ -222,12 +226,30 @@ private fun EpisodeCard(
     onOpenExternal: (StreamFileEntity) -> Unit,
     onUnlinkSub: (SubtitleFileEntity) -> Unit,
     watchedAt: Map<Long, Long> = emptyMap(),
+    watchRows: List<WatchProgressEntity> = emptyList(),
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    // Watched state (moon's pick 2026-12-15): finished episodes grey out;
+    // an in-progress episode keeps full brightness with a progress bar +
+    // percentage. No tags or ticks. Latest row wins, so rewatching a
+    // finished episode shows progress again instead of staying grey.
+    val latestWatch = watchRows.maxByOrNull { it.playedAt }
+    val progressFraction = latestWatch?.takeIf {
+        it.positionMs > 10_000L && it.durationMs > 0L &&
+            it.positionMs < it.durationMs * 0.9f
+    }?.let { (it.positionMs.toFloat() / it.durationMs.toFloat()).coerceIn(0f, 1f) }
+    val watched = progressFraction == null && watchRows.any {
+        it.finishedAt != null ||
+            (it.durationMs > 0L && it.positionMs >= it.durationMs * 0.9f)
+    }
     val qualities = files.map { it.quality }.distinct().take(3)
 
-    MsCard(modifier = Modifier.fillMaxWidth()) {
+    MsCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .alpha(if (watched) 0.45f else 1f),
+    ) {
         Column(Modifier.padding(12.dp)) {
             Row(
                 modifier = Modifier
@@ -264,11 +286,39 @@ private fun EpisodeCard(
                     }
                     // Quality tags live on the stream file rows only,
                     // not the episode header (moon's request).
-                    Text(
-                        formatBytes(files.sumOf { it.fileSize }),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MsColors.TextSecondary,
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            formatBytes(files.sumOf { it.fileSize }),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MsColors.TextSecondary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (progressFraction != null) {
+                            Text(
+                                "${(progressFraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MsColors.Accent,
+                            )
+                        }
+                    }
+                    if (progressFraction != null) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(4.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(MsColors.TrackOff),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(progressFraction)
+                                    .height(4.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(MsColors.Accent),
+                            )
+                        }
+                    }
                 }
                 Icon(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
