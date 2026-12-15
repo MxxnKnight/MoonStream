@@ -4191,83 +4191,36 @@ fun PlayerScreen(
             }
         }
 
-        if (subtitleBrowserOpen && zipPicker == null) {
-            SubtitleFolderBrowser(
-                roots = subtitleBrowserRoots,
-                path = subtitleBrowserStack.map { it.name },
-                entries = subtitleBrowserEntries,
-                loading = subtitleBrowserLoading,
-                onAddStorage = { subtitleTreePicker.launch(null) },
-                onOpenRoot = { openSubtitleBrowserRoot(it) },
-                onRemoveRoot = { root ->
-                    subtitleBrowserRoots = removeSubtitleBrowserRoot(context, root)
-                },
-                onOpenFolder = { entry ->
-                    val folder = SubtitleBrowserRoot(entry.uri, entry.name)
-                    subtitleBrowserStack = subtitleBrowserStack + folder
-                    subtitleBrowserEntries = emptyList()
-                    loadSubtitleBrowserFolder(folder)
-                },
-                onPickFile = { entry ->
-                    handlePickedSubtitleUri(entry.uri, entry.name)
-                },
-                onBack = {
-                    if (subtitleBrowserStack.size > 1) {
-                        val next = subtitleBrowserStack.dropLast(1)
-                        subtitleBrowserStack = next
-                        subtitleBrowserEntries = emptyList()
-                        loadSubtitleBrowserFolder(next.last())
-                    } else if (subtitleBrowserStack.size == 1) {
-                        subtitleBrowserStack = emptyList()
-                        subtitleBrowserEntries = emptyList()
-                    } else {
-                        subtitleBrowserOpen = false
-                    }
-                },
-                onDismiss = { subtitleBrowserOpen = false },
-            )
-        }
-
-        zipPicker?.let { zipState ->
-            SubtitleZipPicker(
-                zipName = zipState.zipName,
-                entries = zipState.entries,
-                extractingPath = zipExtractingPath,
-                onDismiss = { if (zipExtractingPath == null) zipPicker = null },
-                onPick = { entry ->
-                    zipExtractingPath = entry.path
-                    ioScope.launch(Dispatchers.IO) {
-                        try {
-                            val bytes = extractZipSubtitle(context, zipState.uri, entry.path)
-                            val file = writePhoneSubtitleCache(context, entry.fileName, bytes)
-                            withContext(Dispatchers.Main) {
-                                externalSubFileState.value?.delete()
-                                externalSubFileState.value = file
-                                externalSub = SubTrack(
-                                    Uri.fromFile(file), entry.fileName, zipState.language,
-                                )
-                                zipExtractingPath = null
-                                zipPicker = null
-                                subtitleBrowserOpen = false
-                                sheet = null
-                                controlsVisible = true
-                                AppLog.i(
-                                    "PLAYER",
-                                    "ZIP subtitle loaded: ${entry.path} from ${zipState.zipName}",
-                                )
-                                MsToast.show(entry.fileName)
-                            }
-                        } catch (e: Exception) {
-                            AppLog.w("PLAYER", "ZIP subtitle extract failed: ${e.message}")
-                            withContext(Dispatchers.Main) {
-                                zipExtractingPath = null
-                                MsToast.show("Couldn't extract that subtitle")
-                            }
-                        }
-                    }
-                },
-            )
-        }
+        SubtitlePickerOverlays(
+            browserOpen = subtitleBrowserOpen,
+            roots = subtitleBrowserRoots,
+            stack = subtitleBrowserStack,
+            entries = subtitleBrowserEntries,
+            loading = subtitleBrowserLoading,
+            zipPicker = zipPicker,
+            zipExtractingPath = zipExtractingPath,
+            onAddStorage = { subtitleTreePicker.launch(null) },
+            onOpenRoot = { openSubtitleBrowserRoot(it) },
+            onRemoveRoot = { root ->
+                subtitleBrowserRoots = removeSubtitleBrowserRoot(context, root)
+            },
+            onStackChange = { subtitleBrowserStack = it },
+            onEntriesChange = { subtitleBrowserEntries = it },
+            onLoadFolder = { loadSubtitleBrowserFolder(it) },
+            onPickFile = { handlePickedSubtitleUri(it.uri, it.name) },
+            onBrowserOpenChange = { subtitleBrowserOpen = it },
+            onZipPickerChange = { zipPicker = it },
+            onZipExtractingChange = { zipExtractingPath = it },
+            onExternalSub = { track, file ->
+                externalSubFileState.value?.delete()
+                externalSubFileState.value = file
+                externalSub = track
+            },
+            onZipLoaded = {
+                sheet = null
+                controlsVisible = true
+            },
+        )
 
         // Playback error: show what failed + retry (never a silent black).
         if (playerError != null) {
@@ -4321,6 +4274,108 @@ fun PlayerScreen(
                 }
             }
         }
+    }
+}
+
+
+/** Folder browser + ZIP viewer overlays, extracted from PlayerScreen
+ *  (JVM method-size limit, 0.15.188 build). */
+@Composable
+private fun SubtitlePickerOverlays(
+    browserOpen: Boolean,
+    roots: List<SubtitleBrowserRoot>,
+    stack: List<SubtitleBrowserRoot>,
+    entries: List<SubtitleBrowserEntry>,
+    loading: Boolean,
+    zipPicker: SubtitleZipState?,
+    zipExtractingPath: String?,
+    onAddStorage: () -> Unit,
+    onOpenRoot: (SubtitleBrowserRoot) -> Unit,
+    onRemoveRoot: (SubtitleBrowserRoot) -> Unit,
+    onStackChange: (List<SubtitleBrowserRoot>) -> Unit,
+    onEntriesChange: (List<SubtitleBrowserEntry>) -> Unit,
+    onLoadFolder: (SubtitleBrowserRoot) -> Unit,
+    onPickFile: (SubtitleBrowserEntry) -> Unit,
+    onBrowserOpenChange: (Boolean) -> Unit,
+    onZipPickerChange: (SubtitleZipState?) -> Unit,
+    onZipExtractingChange: (String?) -> Unit,
+    onExternalSub: (SubTrack, java.io.File) -> Unit,
+    onZipLoaded: () -> Unit,
+) {
+    val context = LocalContext.current
+    val ioScope = rememberCoroutineScope()
+    if (browserOpen && zipPicker == null) {
+        SubtitleFolderBrowser(
+            roots = roots,
+            path = stack.map { it.name },
+            entries = entries,
+            loading = loading,
+            onAddStorage = onAddStorage,
+            onOpenRoot = onOpenRoot,
+            onRemoveRoot = onRemoveRoot,
+            onOpenFolder = { entry ->
+                val folder = SubtitleBrowserRoot(entry.uri, entry.name)
+                onStackChange(stack + folder)
+                onEntriesChange(emptyList())
+                onLoadFolder(folder)
+            },
+            onPickFile = onPickFile,
+            onBack = {
+                if (stack.size > 1) {
+                    val next = stack.dropLast(1)
+                    onStackChange(next)
+                    onEntriesChange(emptyList())
+                    onLoadFolder(next.last())
+                } else if (stack.size == 1) {
+                    onStackChange(emptyList())
+                    onEntriesChange(emptyList())
+                } else {
+                    onBrowserOpenChange(false)
+                }
+            },
+            onDismiss = { onBrowserOpenChange(false) },
+        )
+    }
+
+    zipPicker?.let { zipState ->
+        SubtitleZipPicker(
+            zipName = zipState.zipName,
+            entries = zipState.entries,
+            extractingPath = zipExtractingPath,
+            onDismiss = { if (zipExtractingPath == null) onZipPickerChange(null) },
+            onPick = { entry ->
+                onZipExtractingChange(entry.path)
+                ioScope.launch(Dispatchers.IO) {
+                    try {
+                        val bytes = extractZipSubtitle(context, zipState.uri, entry.path)
+                        val file = writePhoneSubtitleCache(context, entry.fileName, bytes)
+                        withContext(Dispatchers.Main) {
+                            onExternalSub(
+                                SubTrack(
+                                    Uri.fromFile(file), entry.fileName, zipState.language,
+                                ),
+                                file,
+                            )
+                            onZipExtractingChange(null)
+                            onZipPickerChange(null)
+                            onBrowserOpenChange(false)
+                            onZipLoaded()
+                            AppLog.i(
+                                "PLAYER",
+                                "ZIP subtitle loaded: ${entry.path} from ${zipState.zipName}",
+                            )
+                            MsToast.show(entry.fileName)
+                        }
+                    } catch (e: Exception) {
+                        AppLog.w("PLAYER", "ZIP subtitle extract failed: ${e.message}")
+                        withContext(Dispatchers.Main) {
+                            onZipExtractingChange(null)
+                            MsToast.show("Couldn't extract that subtitle")
+                        }
+                    }
+                }
+            },
+        )
     }
 }
 
