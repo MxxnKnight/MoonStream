@@ -4131,7 +4131,7 @@ private fun PlayerFeedbackOverlays(
     showUnlockPill: Boolean,
     onUnlock: () -> Unit,
     holdSpeedActive: Boolean,
-    holdSpeed: Float,
+    holdSpeed: Int,
     seekFeedback: Pair<Boolean, Int>?,
     seekRippleKey: Int,
     swipeSeekPreview: Pair<Long, Long>?,
