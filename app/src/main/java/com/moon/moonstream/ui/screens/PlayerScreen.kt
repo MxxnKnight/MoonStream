@@ -4202,11 +4202,7 @@ if (controlsLocked && showUnlockPill) {
         contentAlignment = Alignment.BottomCenter,
     ) {
         UnlockSlider(
-            onUnlock = {
-                controlsLocked = false
-                showUnlockPill = false
-                controlsVisible = true
-            },
+            onUnlock = onUnlock,
             modifier = Modifier.padding(bottom = 64.dp),
         )
     }
