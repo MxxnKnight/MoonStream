@@ -3172,180 +3172,22 @@ fun PlayerScreen(
             }
         }
 
-        // Gesture HUD (2026-11-14 redesign): slim pill under the top bar,
-        // not the big vertical edge bar. Its background matches the title
-        // and player buttons (moon's pick 2026-12-07).
-        gestureHud?.let { hud ->
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .padding(top = if (controlsVisible) 76.dp else 16.dp)
-                        .background(
-                            MsColors.PlayerHudBg,
-                            RoundedCornerShape(50),
-                        )
-                        .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        when (hud) {
-                            is GestureHud.Brightness -> Icons.Filled.BrightnessMedium
-                            is GestureHud.Volume -> Icons.Filled.VolumeUp
-                        },
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Box(
-                        modifier = Modifier
-                            .width(120.dp)
-                            .height(4.dp)
-                            .background(
-                                Color.White.copy(alpha = 0.25f),
-                                RoundedCornerShape(50),
-                            ),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(hud.fraction.coerceIn(0f, 1f))
-                                .fillMaxHeight()
-                                .background(MsColors.Accent, RoundedCornerShape(50)),
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        "${(hud.fraction * 100).toInt()}%",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = FontFamily.Monospace
-                        ),
-                        modifier = Modifier.width(36.dp),
-                    )
-                }
-            }
-        }
-
-        // Slide-to-unlock pill (mpvex-style): shown on tap while locked,
-        // auto-hides after 2s via the LaunchedEffect above.
-        if (controlsLocked && showUnlockPill) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                UnlockSlider(
-                    onUnlock = {
-                        controlsLocked = false
-                        showUnlockPill = false
-                        controlsVisible = true
-                    },
-                    modifier = Modifier.padding(bottom = 64.dp),
-                )
-            }
-        }
-
-        // Hold-to-speed indicator.
-        if (holdSpeedActive) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Text(
-                    "${holdSpeed}x",
-                    color = Color.White.copy(alpha = 0.9f),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                    modifier = Modifier
-                        .padding(top = 24.dp)
-                        .background(
-                            MsColors.PlayerHudBg,
-                            RoundedCornerShape(50),
-                        )
-                        .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        // Continuous tap-seek feedback: animated total on the tapped side.
-        AnimatedVisibility(
-            visible = seekFeedback != null,
-            enter = fadeIn(animationSpec = tween(150)) +
-                scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
-            exit = fadeOut(animationSpec = tween(300)),
-        ) {
-            seekFeedback?.let { (forward, secs) ->
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val centerX = maxWidth * if (forward) 0.78f else 0.22f
-                    val centerY = maxHeight / 2
-                    // YouTube-style custom chevrons with the accumulated
-                    // seconds beside them: 10, 20, 30... No + or - sign.
-                    // Extra taps restart the animation and update the number.
-                    Row(
-                        modifier = Modifier
-                            .offset(x = centerX - 62.dp, y = centerY - 24.dp)
-                            .width(124.dp)
-                            .height(48.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        if (!forward) {
-                            Text(
-                                text = secs.toString(),
-                                color = Color.White.copy(alpha = 0.92f),
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Spacer(Modifier.width(6.dp))
-                        }
-                        key(seekRippleKey) {
-                            AnimatedSeekChevrons(
-                                forward = forward,
-                                modifier = Modifier
-                                    .width(72.dp)
-                                    .height(48.dp),
-                            )
-                        }
-                        if (forward) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = secs.toString(),
-                                color = Color.White.copy(alpha = 0.92f),
-                                fontSize = 24.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Swipe-to-seek preview (moon's pick 2026-11-10): centre pill with
-        // the target time + how far it moves, while the finger drags.
-        // Text only, same as the double-tap feedback (moon's 2026-11-04).
-        swipeSeekPreview?.let { (targetMs, deltaMs) ->
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                val sign = if (deltaMs >= 0) "+" else "−"
-                val deltaSecs = kotlin.math.abs(deltaMs) / 1000
-                Text(
-                    "${formatTime(targetMs)}  ($sign${deltaSecs}s)",
-                    color = Color.White.copy(alpha = 0.85f),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                    ),
-                )
-            }
-        }
+        PlayerFeedbackOverlays(
+            gestureHud = gestureHud,
+            controlsVisible = controlsVisible,
+            controlsLocked = controlsLocked,
+            showUnlockPill = showUnlockPill,
+            onUnlock = {
+                controlsLocked = false
+                showUnlockPill = false
+                controlsVisible = true
+            },
+            holdSpeedActive = holdSpeedActive,
+            holdSpeed = holdSpeed,
+            seekFeedback = seekFeedback,
+            seekRippleKey = seekRippleKey,
+            swipeSeekPreview = swipeSeekPreview,
+        )
 
         // Next-up card (TMPlayer pattern): last 30s of an episode.
         // Hidden while controls are locked. Redesign (2026-11-14): poster
@@ -4277,6 +4119,199 @@ fun PlayerScreen(
     }
 }
 
+
+
+/** Gesture HUD, unlock pill, hold-speed, seek feedback and swipe-seek
+ *  preview, extracted from PlayerScreen (JVM method-size limit). */
+@Composable
+private fun PlayerFeedbackOverlays(
+    gestureHud: GestureHud?,
+    controlsVisible: Boolean,
+    controlsLocked: Boolean,
+    showUnlockPill: Boolean,
+    onUnlock: () -> Unit,
+    holdSpeedActive: Boolean,
+    holdSpeed: Float,
+    seekFeedback: Pair<Boolean, Int>?,
+    seekRippleKey: Int,
+    swipeSeekPreview: Pair<Long, Long>?,
+) {
+// Gesture HUD (2026-11-14 redesign): slim pill under the top bar,
+// not the big vertical edge bar. Its background matches the title
+// and player buttons (moon's pick 2026-12-07).
+gestureHud?.let { hud ->
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Row(
+            modifier = Modifier
+                .padding(top = if (controlsVisible) 76.dp else 16.dp)
+                .background(
+                    MsColors.PlayerHudBg,
+                    RoundedCornerShape(50),
+                )
+                .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                when (hud) {
+                    is GestureHud.Brightness -> Icons.Filled.BrightnessMedium
+                    is GestureHud.Volume -> Icons.Filled.VolumeUp
+                },
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(4.dp)
+                    .background(
+                        Color.White.copy(alpha = 0.25f),
+                        RoundedCornerShape(50),
+                    ),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(hud.fraction.coerceIn(0f, 1f))
+                        .fillMaxHeight()
+                        .background(MsColors.Accent, RoundedCornerShape(50)),
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${(hud.fraction * 100).toInt()}%",
+                color = Color.White,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = FontFamily.Monospace
+                ),
+                modifier = Modifier.width(36.dp),
+            )
+        }
+    }
+}
+
+// Slide-to-unlock pill (mpvex-style): shown on tap while locked,
+// auto-hides after 2s via the LaunchedEffect above.
+if (controlsLocked && showUnlockPill) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        UnlockSlider(
+            onUnlock = {
+                controlsLocked = false
+                showUnlockPill = false
+                controlsVisible = true
+            },
+            modifier = Modifier.padding(bottom = 64.dp),
+        )
+    }
+}
+
+// Hold-to-speed indicator.
+if (holdSpeedActive) {
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Text(
+            "${holdSpeed}x",
+            color = Color.White.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            ),
+            modifier = Modifier
+                .padding(top = 24.dp)
+                .background(
+                    MsColors.PlayerHudBg,
+                    RoundedCornerShape(50),
+                )
+                .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+    }
+}
+
+// Continuous tap-seek feedback: animated total on the tapped side.
+AnimatedVisibility(
+    visible = seekFeedback != null,
+    enter = fadeIn(animationSpec = tween(150)) +
+        scaleIn(initialScale = 0.85f, animationSpec = tween(150)),
+    exit = fadeOut(animationSpec = tween(300)),
+) {
+    seekFeedback?.let { (forward, secs) ->
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val centerX = maxWidth * if (forward) 0.78f else 0.22f
+            val centerY = maxHeight / 2
+            // YouTube-style custom chevrons with the accumulated
+            // seconds beside them: 10, 20, 30... No + or - sign.
+            // Extra taps restart the animation and update the number.
+            Row(
+                modifier = Modifier
+                    .offset(x = centerX - 62.dp, y = centerY - 24.dp)
+                    .width(124.dp)
+                    .height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (!forward) {
+                    Text(
+                        text = secs.toString(),
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(6.dp))
+                }
+                key(seekRippleKey) {
+                    AnimatedSeekChevrons(
+                        forward = forward,
+                        modifier = Modifier
+                            .width(72.dp)
+                            .height(48.dp),
+                    )
+                }
+                if (forward) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = secs.toString(),
+                        color = Color.White.copy(alpha = 0.92f),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// Swipe-to-seek preview (moon's pick 2026-11-10): centre pill with
+// the target time + how far it moves, while the finger drags.
+// Text only, same as the double-tap feedback (moon's 2026-11-04).
+swipeSeekPreview?.let { (targetMs, deltaMs) ->
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.Center,
+    ) {
+        val sign = if (deltaMs >= 0) "+" else "−"
+        val deltaSecs = kotlin.math.abs(deltaMs) / 1000
+        Text(
+            "${formatTime(targetMs)}  ($sign${deltaSecs}s)",
+            color = Color.White.copy(alpha = 0.85f),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+            ),
+        )
+    }
+}
+
+}
 
 /** Folder browser + ZIP viewer overlays, extracted from PlayerScreen
  *  (JVM method-size limit, 0.15.188 build). */
