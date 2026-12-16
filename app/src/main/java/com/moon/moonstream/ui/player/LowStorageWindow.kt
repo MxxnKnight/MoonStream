@@ -56,6 +56,31 @@ object LowStorageWindow {
         playerBufferS.coerceIn(4, MAX_PREFETCH_CHUNKS)
 
     /**
+     * Free-storage tiers (moon's 2026-12-16): the window shrinks as the
+     * phone fills up, so playback never pushes a nearly-full phone over
+     * the edge. Caps only ever shrink from the normal 32/20/200 MB.
+     */
+    data class StorageTier(
+        val maxPrefetchChunks: Int,
+        val backBytes: Long,
+        val windowBytes: Long,
+        val label: String,
+    )
+
+    fun tierForFreeBytes(freeBytes: Long): StorageTier {
+        val mb = 1024L * 1024
+        return when {
+            freeBytes > 1024 * mb -> StorageTier(32, BACK_BYTES, WINDOW_BYTES, "normal")
+            freeBytes > 500 * mb -> StorageTier(16, 10 * mb, 100 * mb, "low")
+            freeBytes > 200 * mb -> StorageTier(8, 5 * mb, 50 * mb, "very low")
+            else -> StorageTier(4, 2 * mb, MIN_WINDOW_BYTES, "critical")
+        }
+    }
+
+    fun prefetchChunks(playerBufferS: Int, tier: StorageTier): Int =
+        playerBufferS.coerceIn(4, tier.maxPrefetchChunks).coerceAtMost(tier.maxPrefetchChunks)
+
+    /**
      * Give up (and surface an error) after this many empty backend replies in
      * a row. With the player's exponential backoff this spends roughly 20 s
      * waiting — long enough for a Telegram flood-wait to pass, short enough
@@ -85,11 +110,14 @@ object LowStorageWindow {
      * Earliest chunk index that may stay on disk while [current] is playing:
      * everything below it has been watched and gets deleted.
      */
-    fun keepFromChunk(current: Long, fileSize: Long = Long.MAX_VALUE): Long {
+    fun keepFromChunk(current: Long, fileSize: Long = Long.MAX_VALUE): Long =
+        keepFromChunk(current, fileSize, tierForFreeBytes(Long.MAX_VALUE))
+
+    fun keepFromChunk(current: Long, fileSize: Long, tier: StorageTier): Long {
         // Files small enough to fit the window are never rolled: rolling them
         // would re-download bytes we can simply keep.
         if (fileSize <= MIN_WINDOW_BYTES) return 0L
-        val backChunks = (BACK_BYTES + CHUNK_BYTES - 1) / CHUNK_BYTES
+        val backChunks = (tier.backBytes + CHUNK_BYTES - 1) / CHUNK_BYTES
         return (current - backChunks).coerceAtLeast(0L)
     }
 
@@ -101,9 +129,16 @@ object LowStorageWindow {
         heldBytes: Long,
         heldChunks: List<Long>,
         current: Long,
+    ): List<Long> = chunksToEvict(heldBytes, heldChunks, current, tierForFreeBytes(Long.MAX_VALUE))
+
+    fun chunksToEvict(
+        heldBytes: Long,
+        heldChunks: List<Long>,
+        current: Long,
+        tier: StorageTier,
     ): List<Long> {
-        if (heldBytes <= WINDOW_BYTES + SLACK_BYTES) return emptyList()
-        var over = heldBytes - WINDOW_BYTES
+        if (heldBytes <= tier.windowBytes + SLACK_BYTES) return emptyList()
+        var over = heldBytes - tier.windowBytes
         val doomed = mutableListOf<Long>()
         for (idx in heldChunks.sorted()) {
             if (over <= 0L) break

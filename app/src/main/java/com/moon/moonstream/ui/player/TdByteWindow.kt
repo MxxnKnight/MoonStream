@@ -1,6 +1,7 @@
 package com.moon.moonstream.ui.player
 
 import android.content.Context
+import android.os.StatFs
 import android.os.SystemClock
 import com.moon.moonstream.backend.BackendProvider
 import com.moon.moonstream.cache.TdStreamCache
@@ -233,6 +234,42 @@ internal class TdByteWindow(
         else -> PREFETCH_BATCH_CHUNKS
     }
 
+    /** Free-storage tier (moon's 2026-12-16): rechecked at most every
+     *  30s from the chunk folder's filesystem; shrinks prefetch/back/
+     *  window caps as the phone fills. Logged on every tier change. */
+    @Volatile
+    private var storageTier: LowStorageWindow.StorageTier =
+        LowStorageWindow.tierForFreeBytes(Long.MAX_VALUE)
+
+    @Volatile
+    private var tierCheckedAtMs = 0L
+
+    private fun currentTier(): LowStorageWindow.StorageTier {
+        val now = SystemClock.elapsedRealtime()
+        if (now - tierCheckedAtMs < 30_000L) return storageTier
+        tierCheckedAtMs = now
+        val free = try {
+            StatFs(dir.absolutePath).availableBytes
+        } catch (e: Exception) {
+            Long.MAX_VALUE
+        }
+        val tier = LowStorageWindow.tierForFreeBytes(free)
+        if (tier.label != storageTier.label) {
+            AppLog.i(
+                "TDLOCAL",
+                "storage tier ${tier.label}: ${free / (1024 * 1024)} MB free, " +
+                    "prefetch max ${tier.maxPrefetchChunks} MB, " +
+                    "back ${tier.backBytes / (1024 * 1024)} MB, " +
+                    "window ${tier.windowBytes / (1024 * 1024)} MB",
+            )
+            if (tier.label == "critical") {
+                AppLog.w("TDLOCAL", "phone storage critical — prefetch at minimum")
+            }
+        }
+        storageTier = tier
+        return tier
+    }
+
     /** In-memory set of downloaded chunk indexes (optimization 8):
      *  buffer-band and have() checks no longer stat chunk files on disk
      *  every poll. Seeded once from the folder (warm-up chunks), then
@@ -309,8 +346,9 @@ internal class TdByteWindow(
     private fun advance(index: Long) {
         if (index == lastAdvanceIndex) return
         lastAdvanceIndex = index
-        evictBefore(LowStorageWindow.keepFromChunk(index, fileSize), index)
-        prefetch(index + 1, LowStorageWindow.prefetchChunks(AppUiState.playerBufferS))
+        val tier = currentTier()
+        evictBefore(LowStorageWindow.keepFromChunk(index, fileSize, tier), index)
+        prefetch(index + 1, LowStorageWindow.prefetchChunks(AppUiState.playerBufferS, tier))
         if (deletedSincePurge >= PURGE_AFTER_BYTES) purgeTelegramCopy()
     }
 
@@ -530,11 +568,12 @@ internal class TdByteWindow(
             }
             val held = dir.listFiles()?.filter { it.name.startsWith("chunk_") } ?: return
             var heldBytes = held.sumOf { it.length() }
-            if (heldBytes > LowStorageWindow.WINDOW_BYTES + LowStorageWindow.SLACK_BYTES) {
+            val tier = currentTier()
+            if (heldBytes > tier.windowBytes + LowStorageWindow.SLACK_BYTES) {
                 val indexes = held.mapNotNull {
                     it.name.removePrefix("chunk_").substringBefore('.').toLongOrNull()
                 }
-                LowStorageWindow.chunksToEvict(heldBytes, indexes, current).forEach { idx ->
+                LowStorageWindow.chunksToEvict(heldBytes, indexes, current, tier).forEach { idx ->
                     if (idx != openIndex && idx != current) {
                         val f = chunkFile(idx)
                         freed += f.length()
