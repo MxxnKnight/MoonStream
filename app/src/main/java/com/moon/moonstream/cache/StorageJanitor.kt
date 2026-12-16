@@ -181,6 +181,38 @@ object StorageJanitor {
      * enforcement is off.
      */
     suspend fun enforceCacheCap(context: Context) {
+        // Stale update APK (moon 2026-12-16): after installing an
+        // update its 35 MB APK stayed in app cache. Delete any staged
+        // APK whose version is not newer than the running app.
+        try {
+            withContext(Dispatchers.IO) {
+                val current = try {
+                    context.packageManager
+                        .getPackageInfo(context.packageName, 0).versionName ?: ""
+                } catch (e: Exception) { "" }
+                fun parts(v: String) = v.split('.').map { it.toIntOrNull() ?: 0 }
+                fun notNewer(v: String): Boolean {
+                    val a = parts(v); val b = parts(current)
+                    for (i in 0 until maxOf(a.size, b.size)) {
+                        val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
+                        if (x != y) return x < y
+                    }
+                    return true
+                }
+                val dir = File(context.cacheDir, UPDATES_DIR)
+                dir.listFiles()?.forEach { file ->
+                    val version = Regex("""MoonStream-([0-9.]+)-""")
+                        .find(file.name)?.groupValues?.get(1)
+                    if (version != null && current.isNotEmpty() && notNewer(version)) {
+                        if (file.delete()) {
+                            AppLog.i("CACHE", "deleted stale update APK ${file.name}")
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.w("CACHE", "stale update APK cleanup failed: ${e.message}")
+        }
         try {
             val maxMb = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getInt(KEY_CACHE_MAX_MB, 2048)
