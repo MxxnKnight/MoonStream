@@ -722,7 +722,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                 // the capsule now IS the bar's full height, so its rounded
                 // ends sit exactly inside the bar's instead of floating
                 // 3dp short of them.
-                val capsuleInsetPx = 0f
+                val capsuleInsetPx = with(density) { 4.dp.toPx() }
                 // One running capsule animation at a time (moon's bug
                 // 2026-11-09: the capsule landed on the wrong tab).
                 // The slide-to-tab, the drag catch-up and the release
@@ -1129,12 +1129,12 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                     .align(Alignment.CenterStart)
                                     .offset {
                                         IntOffset(
-                                            ((dragPillX ?: pillCenterX.value) - indW.value / 2).roundToInt(),
+                                            ((dragPillX ?: pillCenterX.value) - (indW.value - capsuleInsetPx) / 2).roundToInt(),
                                             0,
                                         )
                                     }
                                     .size(
-                                        with(density) { indW.value.toDp() },
+                                        with(density) { (indW.value - capsuleInsetPx).coerceAtLeast(1f).toDp() },
                                         with(density) { capsuleHPx.toDp() },
                                     )
                                     // Full pill shape, same as the bar, so the
