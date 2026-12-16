@@ -48,6 +48,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Subtitles
@@ -1066,13 +1068,97 @@ fun DetailScreen(
 
             // Play (ChatGPT mockup pick, moon 2026-12-16): wide solid
             // accent button, then all actions in one dark card row.
-            LimePillButton(
-                text = "Play",
-                onClick = { playContinue() },
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 16,
-                icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
-            )
+            // Play + 3-dot expand (moon's idea 2026-12-16, Nuvio-style):
+            // tapping the dots shrinks Play and reveals two icon buttons:
+            // mark as watched and add/remove wishlist.
+            var playExpanded by remember { mutableStateOf(false) }
+            Row(
+                modifier = Modifier.fillMaxWidth().animateContentSize(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LimePillButton(
+                    text = "Play",
+                    onClick = { playContinue() },
+                    modifier = Modifier.weight(1f),
+                    fontSize = 16,
+                    icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
+                )
+                if (!playExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MsColors.Surface)
+                            .clickable { playExpanded = true },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.MoreVert,
+                            contentDescription = "More actions",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MsColors.Surface)
+                            .clickable {
+                                playExpanded = false
+                                markFilesWatched(files, "Marked as watched")
+                                scope.launch(Dispatchers.IO) {
+                                    db.watchlistDao().remove(mediaId)
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.CheckCircle,
+                            contentDescription = "Mark as watched",
+                            tint = MsColors.Accent,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .clip(CircleShape)
+                            .background(MsColors.Surface)
+                            .clickable {
+                                playExpanded = false
+                                scope.launch(Dispatchers.IO) {
+                                    if (inWatchlist) {
+                                        db.watchlistDao().remove(mediaId)
+                                        withContext(Dispatchers.Main) {
+                                            MsToast.show("Removed from wishlist")
+                                        }
+                                    } else {
+                                        db.watchlistDao().add(
+                                            WatchlistEntity(
+                                                mediaId = mediaId,
+                                                addedAt = System.currentTimeMillis(),
+                                            ),
+                                        )
+                                        withContext(Dispatchers.Main) {
+                                            MsToast.show("Added to wishlist")
+                                        }
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.BookmarkBorder,
+                            contentDescription = "Add to wishlist",
+                            tint = if (inWatchlist) MsColors.Accent else Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
