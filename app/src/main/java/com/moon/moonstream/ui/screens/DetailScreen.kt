@@ -998,6 +998,17 @@ fun DetailScreen(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                // One line: year/type, 18+ tag, totals. Long data
+                // shrinks the text instead of overlapping/wrapping
+                // (moon's 2026-12-16).
+                val metaLine = "${m.year ?: "—"} · " +
+                    "${m.type.replaceFirstChar { it.uppercase() }} · $totalsLine"
+                val metaFontSize = when {
+                    metaLine.length > 40 -> 11.sp
+                    metaLine.length > 34 -> 12.sp
+                    metaLine.length > 28 -> 13.sp
+                    else -> 14.sp
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1005,6 +1016,9 @@ fun DetailScreen(
                     Text(
                         "${m.year ?: "—"} · ${m.type.replaceFirstChar { it.uppercase() }}",
                         style = MaterialTheme.typography.bodyMedium,
+                        fontSize = metaFontSize,
+                        maxLines = 1,
+                        softWrap = false,
                         color = MsColors.TextSecondary,
                     )
                     if (m.isAdultTitle()) {
@@ -1013,6 +1027,9 @@ fun DetailScreen(
                     Text(
                         "· $totalsLine",
                         style = MaterialTheme.typography.bodyMedium,
+                        fontSize = metaFontSize,
+                        maxLines = 1,
+                        softWrap = false,
                         fontWeight = FontWeight.SemiBold,
                         color = MsColors.Accent,
                     )
