@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import com.moon.moonstream.R
 import com.moon.moonstream.ui.components.MsToast
+import com.moon.moonstream.ui.components.IosActionSheet
 import com.moon.moonstream.ui.components.IosBottomSheet
 import com.moon.moonstream.ui.components.IosDialog
 import com.moon.moonstream.ui.components.IosSheetButton
@@ -22,6 +23,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -245,6 +248,8 @@ fun SeriesSeasons(
     watchList: List<WatchProgressEntity> = emptyList(),
     /** Manual season/episode assignment (moon's pick 2026-11-02). */
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
+    /** Hold a season pill: mark that season watched (moon's 2026-12-16). */
+    onMarkSeasonWatched: ((Int) -> Unit)? = null,
 ) {
     // Background precompute for this opened title only. Previous data
     // stays on screen while a refresh computes, so no flicker.
@@ -266,6 +271,7 @@ fun SeriesSeasons(
     }
     val season = seasons[seasonIdx.coerceIn(seasons.indices)]
     val seasonData = ready.bySeason.getValue(season)
+    var seasonSheetFor by remember { mutableStateOf<Int?>(null) }
 
     if (seasons.size > 1) {
         Row(
@@ -277,11 +283,12 @@ fun SeriesSeasons(
             seasons.forEachIndexed { i, s ->
                 val selected = i == seasonIdx.coerceIn(seasons.indices)
                 val label = if (s == 0) "Other" else "Season $s"
-                if (selected) {
-                    LimePillButton(text = label, onClick = { onSeason(i) }, fontSize = 13)
-                } else {
-                    MsOutlinePill(text = label, onClick = { onSeason(i) }, fontSize = 13)
-                }
+                SeasonPill(
+                    label = label,
+                    selected = selected,
+                    onClick = { onSeason(i) },
+                    onLongClick = { seasonSheetFor = s },
+                )
             }
         }
     }
@@ -309,6 +316,26 @@ fun SeriesSeasons(
             label,
             style = MaterialTheme.typography.bodySmall,
             color = MsColors.TextSecondary,
+        )
+    }
+
+    seasonSheetFor?.let { heldSeason ->
+        IosActionSheet(
+            onDismiss = { seasonSheetFor = null },
+            title = if (heldSeason == 0) "Other files" else "Season $heldSeason",
+            buttons = listOf(
+                IosSheetButton(
+                    label = if (heldSeason == 0) {
+                        "Mark as watched"
+                    } else {
+                        "Mark Season $heldSeason as watched"
+                    },
+                    onClick = {
+                        onMarkSeasonWatched?.invoke(heldSeason)
+                        seasonSheetFor = null
+                    },
+                ),
+            ),
         )
     }
 
@@ -1263,5 +1290,35 @@ fun AddSubtitleSheet(
                 )
             }
         }
+    }
+}
+
+
+/** Season selector pill: tap selects, hold opens the season sheet
+ *  (mark season watched — moon's 2026-12-16, Nuvio-style). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun SeasonPill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) MsColors.Accent else Color(0xFF1B1F27))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontSize = 13.sp,
+            color = if (selected) Color.White else MsColors.Accent,
+            maxLines = 1,
+        )
     }
 }

@@ -47,6 +47,8 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -88,6 +90,7 @@ import com.moon.moonstream.index.db.resolvePick
 import com.moon.moonstream.index.db.StreamFileEntity
 import com.moon.moonstream.index.db.SubtitleFileEntity
 import com.moon.moonstream.index.db.WatchProgressEntity
+import com.moon.moonstream.index.db.WatchlistEntity
 import com.moon.moonstream.index.db.UnmatchedFileEntity
 import com.moon.moonstream.index.match.MetadataMatcher
 import com.moon.moonstream.index.parse.FilenameParser
@@ -99,6 +102,7 @@ import com.moon.moonstream.ui.components.BareIconButton
 import com.moon.moonstream.ui.components.EditMetadataSheet
 import com.moon.moonstream.ui.components.FixMode
 import com.moon.moonstream.ui.components.IosActionSheet
+import com.moon.moonstream.ui.components.IosContextMenu
 import com.moon.moonstream.ui.components.IosDialog
 import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.IosSpinner
@@ -245,6 +249,51 @@ fun DetailScreen(
     } else {
         "${m.fileCount} file${if (m.fileCount == 1) "" else "s"} · ${formatBytes(m.totalSize)}"
     }
+    // Watch dropdown (moon's 2026-12-16): button in the empty area
+    // right of year/totals; menu = Mark as watched (whole entry) /
+    // Wish to watch (watchlist toggle).
+    val inWatchlist by db.watchlistDao().observeIsInWatchlist(mediaId)
+        .collectAsState(initial = false)
+    var watchMenuOpen by remember { mutableStateOf(false) }
+
+    // Mark files watched (whole entry or one season): every file gets
+    // a finished stamp, resume cleared. Files never played get a fresh
+    // finished row so episode grey-out + stats see them.
+    fun markFilesWatched(targets: List<StreamFileEntity>, label: String) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                val now = System.currentTimeMillis()
+                val existing = watchList.associateBy { it.streamFileId }
+                targets.forEach { f ->
+                    val row = existing[f.id]
+                    if (row != null) {
+                        db.watchProgressDao().updatePosition(f.id, 0L, row.durationMs, now)
+                        db.watchProgressDao().markFinished(f.id, now)
+                    } else {
+                        db.watchProgressDao().upsert(
+                            WatchProgressEntity(
+                                mediaId = mediaId,
+                                streamFileId = f.id,
+                                title = m.title,
+                                episodeLabel = if (f.season != null && f.episode != null) {
+                                    "S${f.season} E${f.episode}"
+                                } else null,
+                                posterUrl = m.posterUrl,
+                                playedAt = now,
+                                positionMs = 0L,
+                                durationMs = 0L,
+                                finishedAt = now,
+                            ),
+                        )
+                    }
+                }
+                withContext(Dispatchers.Main) { MsToast.show(label) }
+            } catch (e: Exception) {
+                AppLog.e("DETAIL", "markWatched FAILED: ${e.message}")
+            }
+        }
+    }
+
     // Landscape backdrop for the header (moon's 2026-11-06): Cinemeta
     // `background`, fetched once per entry and cached in the DB — the header
     // then recomposes from the observeById flow. Free, no key, and never
@@ -886,6 +935,14 @@ fun DetailScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+              ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -905,6 +962,62 @@ fun DetailScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = MsColors.Accent,
                 )
+                }
+                Box {
+                    MsOutlinePill(
+                        text = "Watch",
+                        onClick = { watchMenuOpen = true },
+                        fontSize = 13,
+                        icon = Icons.Filled.ExpandMore,
+                    )
+                    IosContextMenu(
+                        expanded = watchMenuOpen,
+                        onDismissRequest = { watchMenuOpen = false },
+                        anchorHeight = 48.dp,
+                        popupAlignment = Alignment.BottomEnd,
+                        buttons = listOf(
+                            IosSheetButton(
+                                label = "Mark as watched",
+                                icon = Icons.Filled.Check,
+                                onClick = {
+                                    markFilesWatched(files, "Marked as watched")
+                                    scope.launch(Dispatchers.IO) {
+                                        db.watchlistDao().remove(mediaId)
+                                    }
+                                },
+                            ),
+                            IosSheetButton(
+                                label = if (inWatchlist) {
+                                    "Remove from Watchlist"
+                                } else {
+                                    "Wish to watch"
+                                },
+                                icon = Icons.Outlined.BookmarkBorder,
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        if (inWatchlist) {
+                                            db.watchlistDao().remove(mediaId)
+                                            withContext(Dispatchers.Main) {
+                                                MsToast.show("Removed from Watchlist")
+                                            }
+                                        } else {
+                                            db.watchlistDao().add(
+                                                WatchlistEntity(
+                                                    mediaId = mediaId,
+                                                    addedAt = System.currentTimeMillis(),
+                                                ),
+                                            )
+                                            withContext(Dispatchers.Main) {
+                                                MsToast.show("Added to Watchlist")
+                                            }
+                                        }
+                                    }
+                                },
+                            ),
+                        ),
+                    )
+                }
+              }
                 if (!m.overview.isNullOrBlank()) {
                     var expanded by remember { mutableStateOf(false) }
                     Text(
@@ -1024,6 +1137,16 @@ fun DetailScreen(
                     watchedAt = watchedAt,
                     watchList = watchList,
                     onSetEpisode = { setEpisodeFile = it },
+                    onMarkSeasonWatched = { season ->
+                        markFilesWatched(
+                            files.filter { (it.season ?: 0) == season },
+                            if (season == 0) {
+                                "Marked as watched"
+                            } else {
+                                "Season $season marked as watched"
+                            },
+                        )
+                    },
                 )
             } else {
                 // Movies: flat file list + subtitles section.
