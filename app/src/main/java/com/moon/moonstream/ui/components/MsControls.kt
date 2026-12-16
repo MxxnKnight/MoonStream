@@ -57,6 +57,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.verticalScroll
@@ -1780,9 +1781,11 @@ fun IosBottomSheet(
             }
         },
     ) {
+        val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .nestedScroll(blockSheetDrag)
                 .navigationBarsPadding(),
         ) {
