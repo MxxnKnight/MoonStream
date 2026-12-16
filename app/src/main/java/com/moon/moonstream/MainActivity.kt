@@ -163,6 +163,9 @@ class MainActivity : ComponentActivity() {
     // (moon's request 2026-11-04: "we don't need a entry without any streams").
     // Runs in background on every start; only touches truly empty entries.
     kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+        // Optimization 3 (2026-12-16): let splash/first frame win; this
+        // cleanup is not needed for the first screen.
+        kotlinx.coroutines.delay(4_000)
         try {
             val db = com.moon.moonstream.index.db.MsDatabase.get(this@MainActivity)
             val n = db.mediaDao().deleteEmpty()
@@ -229,6 +232,9 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             !autoScanDone &&
             com.moon.moonstream.index.scan.ScanPrefs.isAutoScan(context)
         ) {
+            // Optimization 3: brief settle after Ready so first screen
+            // draws before scan work starts competing for CPU/IO.
+            delay(1_500)
             withContext(kotlinx.coroutines.Dispatchers.IO) {
                 var attempt = 0
                 while (!autoScanDone && attempt < 3) {

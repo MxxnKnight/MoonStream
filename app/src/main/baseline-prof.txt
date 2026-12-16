@@ -1,4 +1,4 @@
-# MoonStream starter baseline profile (moon's 2026-11-15).
+# MoonStream baseline profile (2026-11-15, refreshed 2026-12-16).
 #
 # Hand-written: covers app startup + the screens he uses most, so ART
 # pre-compiles those paths instead of compiling them on first use.
@@ -18,8 +18,17 @@
 # next day or so, not the very first open after updating.
 
 # --- Startup: the first thing that runs ---
+Lcom/moon/moonstream/MoonStreamApp;
 Lcom/moon/moonstream/MainActivity;
+Lcom/moon/moonstream/backend/BackendProvider;
+Lcom/moon/moonstream/tdlib/TelegramManager;
+Lcom/moon/moonstream/server/ServerTelemetry;
+Lcom/moon/moonstream/index/db/LibraryGridItem;
 Lcom/moon/moonstream/ui/screens/SplashScreen;
+Lcom/moon/moonstream/ui/screens/ServerScreen;
+Lcom/moon/moonstream/ui/screens/LibraryScreen;
+Lcom/moon/moonstream/ui/screens/DetailScreen;
+Lcom/moon/moonstream/ui/screens/PlayerScreen;
 Lcom/moon/moonstream/ui/state/AppState;
 Lcom/moon/moonstream/index/db/MsDatabase;
 Lcom/moon/moonstream/index/db/LibraryCache;
