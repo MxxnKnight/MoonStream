@@ -189,8 +189,12 @@ fun DetailScreen(
             DetailReturnCache.watchList = watchList
         }
     }
-    val watchedAt = remember(watchList) {
-        watchList.groupBy { it.streamFileId }.mapValues { (_, rows) -> rows.maxOf { it.playedAt } }
+    var watchedAt by remember { mutableStateOf<Map<Long, Long>>(emptyMap()) }
+    LaunchedEffect(watchList) {
+        watchedAt = withContext(Dispatchers.Default) {
+            watchList.groupBy { it.streamFileId }
+                .mapValues { (_, rows) -> rows.maxOf { it.playedAt } }
+        }
     }
 
     var fixMode by remember { mutableStateOf<FixMode?>(null) }

@@ -120,6 +120,111 @@ fun parseTgLink(link: String): Pair<Long, Long>? {
     return channelId to messageId
 }
 
+/** Precomputed Detail season data (optimization 6, 2026-12-16): grouping,
+ *  missing episodes, watched/progress and totals are worked out once in
+ *  the background for the opened title only — never for the whole Library.
+ *  The screen then only draws ready lists. */
+private data class EpisodeData(
+    val episode: Int?,
+    val files: List<StreamFileEntity>,
+    val subtitles: List<SubtitleFileEntity>,
+    val watchRows: List<WatchProgressEntity>,
+    val totalBytes: Long,
+    val watched: Boolean,
+    val progressFraction: Float?,
+    val isMissing: Boolean = false,
+)
+
+private data class SeasonData(
+    val season: Int,
+    val episodes: List<EpisodeData>,
+    val episodeCount: Int,
+    val totalBytes: Long,
+    val missingLabel: String?,
+)
+
+private data class SeriesData(
+    val seasons: List<Int>,
+    val bySeason: Map<Int, SeasonData>,
+)
+
+private fun computeSeriesData(
+    files: List<StreamFileEntity>,
+    subtitles: List<SubtitleFileEntity>,
+    watchList: List<WatchProgressEntity>,
+): SeriesData {
+    val watchByFile = watchList.groupBy { it.streamFileId }
+    val subsBySeasonEpisode = subtitles.groupBy { it.season to it.episode }
+    val bySeasonFiles = files.groupBy { it.season ?: 0 }
+    val seasons = bySeasonFiles.keys.sorted()
+    val bySeason = seasons.associateWith { season ->
+        val seasonFiles = bySeasonFiles[season].orEmpty()
+        val byEpisode = seasonFiles.groupBy { it.episode }
+        val episodes = byEpisode.keys.sortedBy { it ?: Int.MAX_VALUE }
+        val numbered = episodes.filterNotNull()
+        val missingEpisodes: List<Int> = if (season == 0 || numbered.isEmpty()) {
+            emptyList()
+        } else {
+            val first = numbered.min()
+            val last = numbered.max()
+            val start = if (first <= 50) 1 else first
+            (start..last).filter { it !in byEpisode }
+        }
+        val shownEpisodes: List<Int?> = if (missingEpisodes.isEmpty()) {
+            episodes
+        } else {
+            val first = numbered.min()
+            val last = numbered.max()
+            val start = if (first <= 50) 1 else first
+            (start..last).toList() + episodes.filter { it == null }
+        }
+        SeasonData(
+            season = season,
+            episodes = shownEpisodes.map { ep ->
+                val epFiles = byEpisode[ep].orEmpty()
+                if (ep != null && epFiles.isEmpty()) {
+                    EpisodeData(
+                        episode = ep,
+                        files = emptyList(),
+                        subtitles = emptyList(),
+                        watchRows = emptyList(),
+                        totalBytes = 0L,
+                        watched = false,
+                        progressFraction = null,
+                        isMissing = true,
+                    )
+                } else {
+                    val watchRows = epFiles.flatMap { watchByFile[it.id].orEmpty() }
+                    val latestWatch = watchRows.maxByOrNull { it.playedAt }
+                    val progress = latestWatch?.takeIf {
+                        it.positionMs > 10_000L && it.durationMs > 0L &&
+                            it.positionMs < it.durationMs * 0.9f
+                    }?.let {
+                        (it.positionMs.toFloat() / it.durationMs.toFloat()).coerceIn(0f, 1f)
+                    }
+                    EpisodeData(
+                        episode = ep,
+                        files = epFiles,
+                        subtitles = subsBySeasonEpisode[season to ep].orEmpty(),
+                        watchRows = watchRows,
+                        totalBytes = epFiles.sumOf { it.fileSize },
+                        watched = progress == null && watchRows.any {
+                            it.finishedAt != null ||
+                                (it.durationMs > 0L && it.positionMs >= it.durationMs * 0.9f)
+                        },
+                        progressFraction = progress,
+                    )
+                }
+            },
+            episodeCount = episodes.count { it != null },
+            totalBytes = seasonFiles.sumOf { it.fileSize },
+            missingLabel = missingEpisodes.takeIf { it.isNotEmpty() }
+                ?.let { "Missing ${formatEpisodeRanges(it)}" },
+        )
+    }
+    return SeriesData(seasons = seasons, bySeason = bySeason)
+}
+
 /** Season selector pills + episode cards for series/anime (real data). */
 @Composable
 fun SeriesSeasons(
@@ -141,8 +246,16 @@ fun SeriesSeasons(
     /** Manual season/episode assignment (moon's pick 2026-11-02). */
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
 ) {
-    val bySeason = files.groupBy { it.season ?: 0 }
-    val seasons = bySeason.keys.sorted()
+    // Background precompute for this opened title only. Previous data
+    // stays on screen while a refresh computes, so no flicker.
+    var data by remember(media.id) { mutableStateOf<SeriesData?>(null) }
+    LaunchedEffect(files, subtitles, watchList) {
+        data = withContext(Dispatchers.Default) {
+            computeSeriesData(files, subtitles, watchList)
+        }
+    }
+    val ready = data ?: return
+    val seasons = ready.seasons
     if (seasons.isEmpty()) {
         Text(
             "No files indexed for this entry yet.",
@@ -152,31 +265,7 @@ fun SeriesSeasons(
         return
     }
     val season = seasons[seasonIdx.coerceIn(seasons.indices)]
-    val seasonFiles = bySeason[season].orEmpty()
-    val byEpisode = seasonFiles.groupBy { it.episode }
-    val episodes = byEpisode.keys.sortedBy { it ?: Int.MAX_VALUE }
-    // Missing episodes (moon's pick 2026-12-15): gaps in the indexed
-    // episode numbers show as dashed placeholder cards in place.
-    // Absolute-numbered anime can start at a huge episode number, so a
-    // season starting past 50 only checks gaps between its own first
-    // and last episode instead of inventing hundreds of missing cards.
-    val numbered = episodes.filterNotNull()
-    val missingEpisodes: List<Int> = if (season == 0 || numbered.isEmpty()) {
-        emptyList()
-    } else {
-        val first = numbered.min()
-        val last = numbered.max()
-        val start = if (first <= 50) 1 else first
-        (start..last).filter { it !in byEpisode }
-    }
-    val shownEpisodes: List<Int?> = if (missingEpisodes.isEmpty()) {
-        episodes
-    } else {
-        val first = numbered.min()
-        val last = numbered.max()
-        val start = if (first <= 50) 1 else first
-        (start..last).toList() + episodes.filter { it == null }
-    }
+    val seasonData = ready.bySeason.getValue(season)
 
     if (seasons.size > 1) {
         Row(
@@ -208,34 +297,31 @@ fun SeriesSeasons(
             fontWeight = FontWeight.Bold,
             color = MsColors.TextPrimary,
         )
-        val epCount = episodes.count { it != null }
         Text(
-            "$epCount Episodes · ${formatBytes(seasonFiles.sumOf { it.fileSize })}",
+            "${seasonData.episodeCount} Episodes · ${formatBytes(seasonData.totalBytes)}",
             style = MaterialTheme.typography.bodySmall,
             color = MsColors.TextSecondary,
         )
     }
 
-    if (missingEpisodes.isNotEmpty()) {
+    seasonData.missingLabel?.let { label ->
         Text(
-            "Missing ${formatEpisodeRanges(missingEpisodes)}",
+            label,
             style = MaterialTheme.typography.bodySmall,
             color = MsColors.TextSecondary,
         )
     }
 
-    shownEpisodes.forEach { ep ->
-        val epFiles = byEpisode[ep].orEmpty()
-        if (ep != null && epFiles.isEmpty()) {
-            MissingEpisodeCard(episode = ep)
+    seasonData.episodes.forEach { epData ->
+        if (epData.isMissing) {
+            MissingEpisodeCard(episode = epData.episode ?: 0)
             return@forEach
         }
-        val epSubs = subtitles.filter { it.season == season && it.episode == ep }
         EpisodeCard(
             season = season,
-            episode = ep,
-            files = epFiles,
-            subtitles = epSubs,
+            episode = epData.episode,
+            files = epData.files,
+            subtitles = epData.subtitles,
             onPlay = onPlay,
             onCopy = onCopy,
             onDelete = onDelete,
@@ -243,7 +329,10 @@ fun SeriesSeasons(
             onOpenExternal = onOpenExternal,
             onUnlinkSub = onUnlinkSub,
             watchedAt = watchedAt,
-            watchRows = watchList.filter { row -> epFiles.any { it.id == row.streamFileId } },
+            watchRows = epData.watchRows,
+            precomputedWatched = epData.watched,
+            precomputedProgress = epData.progressFraction,
+            precomputedTotalBytes = epData.totalBytes,
             onSetEpisode = onSetEpisode,
         )
     }
@@ -323,23 +412,15 @@ private fun EpisodeCard(
     onUnlinkSub: (SubtitleFileEntity) -> Unit,
     watchedAt: Map<Long, Long> = emptyMap(),
     watchRows: List<WatchProgressEntity> = emptyList(),
+    precomputedWatched: Boolean = false,
+    precomputedProgress: Float? = null,
+    precomputedTotalBytes: Long = 0L,
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    // Watched state (moon's pick 2026-12-15): finished episodes grey out;
-    // an in-progress episode keeps full brightness with a progress bar +
-    // percentage. No tags or ticks. Latest row wins, so rewatching a
-    // finished episode shows progress again instead of staying grey.
-    val latestWatch = watchRows.maxByOrNull { it.playedAt }
-    val progressFraction = latestWatch?.takeIf {
-        it.positionMs > 10_000L && it.durationMs > 0L &&
-            it.positionMs < it.durationMs * 0.9f
-    }?.let { (it.positionMs.toFloat() / it.durationMs.toFloat()).coerceIn(0f, 1f) }
-    val watched = progressFraction == null && watchRows.any {
-        it.finishedAt != null ||
-            (it.durationMs > 0L && it.positionMs >= it.durationMs * 0.9f)
-    }
-    val qualities = files.map { it.quality }.distinct().take(3)
+    // Watched/progress precomputed in computeSeriesData (optimization 6).
+    val watched = precomputedWatched
+    val progressFraction = precomputedProgress
 
     MsCard(
         modifier = Modifier
@@ -384,7 +465,7 @@ private fun EpisodeCard(
                     // not the episode header (moon's request).
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            formatBytes(files.sumOf { it.fileSize }),
+                            formatBytes(precomputedTotalBytes),
                             style = MaterialTheme.typography.bodySmall,
                             color = MsColors.TextSecondary,
                             modifier = Modifier.weight(1f),
