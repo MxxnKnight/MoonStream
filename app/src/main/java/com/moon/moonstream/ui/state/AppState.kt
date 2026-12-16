@@ -93,6 +93,9 @@ object AppUiState {
     var amoled by mutableStateOf(false)
     /** AMOLED hairline card borders (moon's request 2026-11-03). Default on. */
     var amoledCardBorders by mutableStateOf(true)
+    /** Bottom pill look (moon 2026-12-16): 0 blur+border, 1 blur,
+     *  2 translucent+border, 3 translucent, 4 solid, 5 white glass. */
+    var pillStyle by mutableStateOf(0)
     /** Settings sub-screen route (moon's bug 2026-11-04: preserve across tab switches).
      *  Null = main settings list, otherwise the section name. */
     var settingsRoute by mutableStateOf<String?>(null)
@@ -147,6 +150,7 @@ object AppUiState {
             ?: MsAccent.MOON_BLUE
         amoled = prefs.getBoolean("amoled", false)
         amoledCardBorders = prefs.getBoolean("amoled_card_borders", true)
+        pillStyle = prefs.getInt("pill_style", 0).coerceIn(0, 5)
         loggedIn = prefs.getBoolean("logged_in", false)
         cacheMaxMb = prefs.getInt("cache_max_mb", 2048).coerceAtLeast(0)
         playerBufferS = prefs.getInt("player_buffer_s", 50).coerceIn(10, 300)
@@ -199,6 +203,11 @@ object AppUiState {
         amoledCardBorders = on
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("amoled_card_borders", on).commit()
+    }
+    fun setPillStyle(style: Int, context: Context) {
+        pillStyle = style.coerceIn(0, 5)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("pill_style", pillStyle).commit()
     }
 
     fun setLoggedIn(context: Context) {

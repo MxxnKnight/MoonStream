@@ -90,10 +90,10 @@ object LanguagePrefs {
 
     /** Seekbar style: 0 Moon, 1 iOS, 2 Material, 3 Slim, 4 Segmented. */
     fun seekbarStyle(context: Context): Int =
-        SettingsPrefs.getInt(context, KEY_SEEKBAR_STYLE, 0).coerceIn(0, 4)
+        SettingsPrefs.getInt(context, KEY_SEEKBAR_STYLE, 0).coerceIn(0, 6)
 
     fun setSeekbarStyle(context: Context, style: Int) =
-        SettingsPrefs.setInt(context, KEY_SEEKBAR_STYLE, style.coerceIn(0, 4))
+        SettingsPrefs.setInt(context, KEY_SEEKBAR_STYLE, style.coerceIn(0, 6))
 
     /** Video filter preset: 0 None, 1 Natural, 2 Vivid, 3 Cinematic,
      *  4 Anime, 5 Clean. */

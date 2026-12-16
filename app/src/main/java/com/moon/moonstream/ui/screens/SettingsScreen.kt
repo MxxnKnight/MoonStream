@@ -1173,6 +1173,31 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                     onCheckedChange = { AppUiState.setAmoledCardBorders(it, context) },
                 )
             }
+            SettingBlock(
+                title = "Bottom pill",
+                info = "The look of the floating navigation pill. Blur frosts the posters behind it; translucent only darkens them. Applies instantly — watch the pill below.",
+            ) {
+                MsDropdown(
+                    selected = listOf(
+                        "Blur + border", "Blur", "Translucent + border",
+                        "Translucent", "Solid", "White glass",
+                    )[AppUiState.pillStyle],
+                    options = listOf(
+                        "Blur + border", "Blur", "Translucent + border",
+                        "Translucent", "Solid", "White glass",
+                    ),
+                    onSelect = { label ->
+                        val idx = listOf(
+                            "Blur + border", "Blur", "Translucent + border",
+                            "Translucent", "Solid", "White glass",
+                        ).indexOf(label)
+                        if (idx >= 0) {
+                            AppUiState.setPillStyle(idx, context)
+                            MsToast.show("Bottom pill: $label")
+                        }
+                    },
+                )
+            }
             // Moved here from the removed Scanning & Matching section
             // (moon's 2026-11-29): these four build and show the library.
             SettingRow(

@@ -1055,49 +1055,58 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                 .matchParentSize()
                                 .clip(pillShape)
                                 .then(
-                                    if (screenSwitching) {
-                                        // Screen is sliding: skip the blur (see
-                                        // screenSwitching). Same near-black look,
-                                        // zero GPU cost while the frame moves.
-                                        Modifier.background(Color.Black.copy(alpha = 0.80f))
-                                    } else {
-                                        Modifier.hazeEffect(hazeState) {
-                                    style = HazeStyle(
-                                        // Black-tinted backdrop blur (moon's
-                                        // AMOLED pick, blacker 2026-11-07,
-                                        // blacker again 2026-11-15): a darker
-                                        // base + stronger black tint so the
-                                        // pill reads black-frosted with a
-                                        // much weaker blur underneath — the
-                                        // blur is still there, it just has
-                                        // less to show through.
-                                        backgroundColor = Color.Black.copy(alpha = 0.82f),
-                                        tint = HazeTint(Color.Black.copy(alpha = 0.60f)),
-                                        // Very low blur (was 8dp, moon's
-                                        // 2026-11-15 low-end tune): a tighter
-                                        // blur kernel is far cheaper on the
-                                        // GPU, and the darker tint above
-                                        // hides the softer frost.
-                                        blurRadius = 4.dp,
-                                        // No grain (moon's 2026-11-15): the
-                                        // default 0.15 noise dithers every
-                                        // pixel — with this dark a tint the
-                                        // grain is invisible anyway.
-                                        noiseFactor = 0f,
-                                    )
-                                    // LOW-SETTINGS blur (moon's 2026-11-07:
-                                    // lag-free on his low-budget phone):
-                                    // quarter-resolution blur input — only
-                                    // 1/16th of the pixels to blur (was
-                                    // half-resolution, 1/4th). That is the
-                                    // main RAM/GPU saving; the darker tint
-                                    // above keeps it looking black-frosted
-                                    // even at this low resolution.
-                                    inputScale = HazeInputScale.Fixed(0.25f)
+                                    when {
+                                        // Pill looks (moon 2026-12-16, Settings
+                                        // -> Appearance -> Bottom pill):
+                                        // 0 blur+border, 1 blur,
+                                        // 2 translucent+border, 3 translucent,
+                                        // 4 solid, 5 white glass.
+                                        AppUiState.pillStyle == 4 ->
+                                            Modifier.background(Color(0xFF151A24))
+                                        AppUiState.pillStyle == 2 || AppUiState.pillStyle == 3 ->
+                                            Modifier.background(Color(0xFF121620).copy(alpha = 0.78f))
+                                        screenSwitching ->
+                                            Modifier.background(
+                                                if (AppUiState.pillStyle == 5) {
+                                                    Color.White.copy(alpha = 0.14f)
+                                                } else {
+                                                    Color.Black.copy(alpha = 0.80f)
+                                                }
+                                            )
+                                        else -> Modifier.hazeEffect(hazeState) {
+                                            style = if (AppUiState.pillStyle == 5) {
+                                                HazeStyle(
+                                                    backgroundColor = Color.White.copy(alpha = 0.12f),
+                                                    tint = HazeTint(Color.White.copy(alpha = 0.10f)),
+                                                    blurRadius = 12.dp,
+                                                    noiseFactor = 0f,
+                                                )
+                                            } else {
+                                                HazeStyle(
+                                                    backgroundColor = Color.Black.copy(alpha = 0.82f),
+                                                    tint = HazeTint(Color.Black.copy(alpha = 0.60f)),
+                                                    blurRadius = 4.dp,
+                                                    noiseFactor = 0f,
+                                                )
+                                            }
+                                            inputScale = HazeInputScale.Fixed(0.25f)
                                         }
                                     },
                                 )
-                                .border(0.5.dp, Color.White.copy(alpha = 0.10f), pillShape),
+                                .then(
+                                    if (AppUiState.pillStyle == 0 ||
+                                        AppUiState.pillStyle == 2 ||
+                                        AppUiState.pillStyle == 5
+                                    ) {
+                                        Modifier.border(
+                                            1.dp,
+                                            Color.White.copy(alpha = 0.22f),
+                                            pillShape,
+                                        )
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         )
                         // The sliding capsule (behind the tabs): it fills
                         // the whole selected slot — Nuvio's shape. Fully
