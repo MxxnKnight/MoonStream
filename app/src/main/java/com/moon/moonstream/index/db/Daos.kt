@@ -859,6 +859,28 @@ interface WatchProgressDao {
     suspend fun watchedTitleMetaSince(since: Long?): List<StatsTitleMetaRow>
 }
 
+@Dao
+interface WatchlistDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun add(entry: WatchlistEntity)
+
+    @Query("DELETE FROM watchlist WHERE mediaId = :mediaId")
+    suspend fun remove(mediaId: Long)
+
+    @Query("SELECT EXISTS(SELECT 1 FROM watchlist WHERE mediaId = :mediaId)")
+    fun observeIsInWatchlist(mediaId: Long): Flow<Boolean>
+
+    @Query(
+        """SELECT w.mediaId AS mediaId, m.title AS title,
+                  m.posterUrl AS posterUrl, m.imdbId AS imdbId,
+                  w.addedAt AS addedAt
+           FROM watchlist w
+           JOIN media_items m ON m.id = w.mediaId
+           ORDER BY w.addedAt DESC"""
+    )
+    fun observeWatchlist(): Flow<List<WatchlistItem>>
+}
+
 /**
  * Resolve a picked title to its library entry, strongest identity first
  * (moon's 2026-11-22): the exact row tapped, the IMDb id, then title+YEAR.

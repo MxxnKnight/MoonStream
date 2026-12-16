@@ -100,6 +100,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.index.db.ContinueWatchingItem
+import com.moon.moonstream.index.db.WatchlistItem
 import com.moon.moonstream.ui.components.IosContextMenu
 import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.MsCard
@@ -207,6 +208,8 @@ fun ServerScreen(
         RecentlyAddedRow(onOpenLibrary = onOpenLibrary, onOpenDetail = onOpenDetail)
 
         ContinueWatchingRow(onOpenDetail = onOpenDetail)
+
+        WatchlistRow(onOpenDetail = onOpenDetail)
 
         Text(
             "Paste the manifest URL into Stremio or Nuvio to browse your library.",
@@ -1668,5 +1671,167 @@ private fun ContinueWatchingRow(
                 }
             }
         }
+    }
+}
+
+
+/**
+ * Watchlist strip under Continue Watching (moon's 2026-12-16).
+ * Tap opens Detail; short long-press opens the same style menu:
+ * Mark as watched / Remove from Watchlist. Hidden when empty.
+ * Adding titles happens from Detail (button placement under
+ * discussion with moon — not built yet).
+ */
+@Composable
+private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
+    val context = LocalContext.current
+    val db = remember(context) { com.moon.moonstream.index.db.MsDatabase.get(context) }
+    val scope = rememberCoroutineScope()
+    val items by remember(db) {
+        db.watchlistDao().observeWatchlist()
+    }.collectAsState(initial = emptyList())
+    if (items.isEmpty()) return
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "Watchlist",
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = Doto),
+            color = MsColors.TextPrimary,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items.forEach { w ->
+                key(w.mediaId) {
+                    WatchlistPoster(
+                        w = w,
+                        onOpenDetail = onOpenDetail,
+                        onRemove = { item ->
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    db.watchlistDao().remove(item.mediaId)
+                                    withContext(Dispatchers.Main) {
+                                        MsToast.show("Removed from Watchlist")
+                                    }
+                                } catch (e: Exception) {
+                                    com.moon.moonstream.util.AppLog.e(
+                                        "WL", "remove FAILED: ${e.message}",
+                                    )
+                                }
+                            }
+                        },
+                        onMarkWatched = { item ->
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    val now = System.currentTimeMillis()
+                                    // Title-level mark: leave the
+                                    // watchlist, and stamp the most
+                                    // recently played file finished if
+                                    // one exists (stats see the finish;
+                                    // unwatched episodes are NOT all
+                                    // stamped — semantics to confirm
+                                    // with moon in Detail discussion).
+                                    db.watchProgressDao().latestForMedia(item.mediaId)?.let { row ->
+                                        db.watchProgressDao().updatePosition(
+                                            row.streamFileId, 0L, row.durationMs, now,
+                                        )
+                                        db.watchProgressDao().markFinished(row.streamFileId, now)
+                                    }
+                                    db.watchlistDao().remove(item.mediaId)
+                                    withContext(Dispatchers.Main) {
+                                        MsToast.show("Marked as watched")
+                                    }
+                                } catch (e: Exception) {
+                                    com.moon.moonstream.util.AppLog.e(
+                                        "WL", "markWatched FAILED: ${e.message}",
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WatchlistPoster(
+    w: WatchlistItem,
+    onOpenDetail: (Long) -> Unit,
+    onRemove: (WatchlistItem) -> Unit,
+    onMarkWatched: (WatchlistItem) -> Unit,
+) {
+    val context = LocalContext.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Column(modifier = Modifier.width(110.dp)) {
+        Box(
+            modifier = Modifier
+                .width(110.dp)
+                .height(160.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MsColors.SurfaceAlt)
+                .pointerInput(w.mediaId) {
+                    detectTapGestures(
+                        onTap = { onOpenDetail(w.mediaId) },
+                        onLongPress = { menuOpen = true },
+                    )
+                },
+        ) {
+            if (!w.posterUrl.isNullOrBlank()) {
+                coil.compose.AsyncImage(
+                    model = com.moon.moonstream.util.PosterStyle.displayUrl(
+                        w.posterUrl, w.imdbId,
+                        com.moon.moonstream.index.scan.ScanPrefs.getPosterStyle(context),
+                        com.moon.moonstream.index.scan.ScanPrefs.getPosterTemplate(context),
+                    ),
+                    contentDescription = w.title,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        w.title.take(1).uppercase(),
+                        style = MaterialTheme.typography.headlineLarge.copy(fontFamily = Doto),
+                        color = MsColors.TextSecondary,
+                    )
+                }
+            }
+        }
+        IosContextMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            anchorHeight = 8.dp,
+            buttons = listOf(
+                IosSheetButton(
+                    label = "Mark as watched",
+                    icon = Icons.Filled.Check,
+                    onClick = { onMarkWatched(w) },
+                ),
+                IosSheetButton(
+                    label = "Remove from Watchlist",
+                    icon = Icons.Filled.Close,
+                    isDestructive = true,
+                    onClick = { onRemove(w) },
+                ),
+            ),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            w.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MsColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

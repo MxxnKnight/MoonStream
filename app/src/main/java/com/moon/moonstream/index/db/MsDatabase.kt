@@ -20,8 +20,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         UnmatchedFileEntity::class,
         ChannelConfigEntity::class,
         WatchProgressEntity::class,
+        WatchlistEntity::class,
     ],
-    version = 18,
+    version = 19,
     exportSchema = false,
 )
 abstract class MsDatabase : RoomDatabase() {
@@ -32,6 +33,7 @@ abstract class MsDatabase : RoomDatabase() {
     abstract fun unmatchedDao(): UnmatchedDao
     abstract fun channelConfigDao(): ChannelConfigDao
     abstract fun watchProgressDao(): WatchProgressDao
+    abstract fun watchlistDao(): WatchlistDao
 
     companion object {
         @Volatile
@@ -193,6 +195,17 @@ abstract class MsDatabase : RoomDatabase() {
             }
         }
 
+        /** v19: watchlist table (moon's 2026-12-16). New table only. */
+        private val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS watchlist (" +
+                        "mediaId INTEGER NOT NULL PRIMARY KEY, " +
+                        "addedAt INTEGER NOT NULL)"
+                )
+            }
+        }
+
         fun get(context: Context): MsDatabase =
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
@@ -200,7 +213,7 @@ abstract class MsDatabase : RoomDatabase() {
                     MsDatabase::class.java,
                     "moonstream.db",
                 )
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     // Pre-release app: unknown schema jumps still wipe and
                     // rescan. Never ship a destructive migration past v1.0
                     // without a real one.

@@ -144,6 +144,23 @@ data class ContinueWatchingItem(
     val durationMs: Long,
 )
 
+/** Watchlist entry: a title saved for later (moon's 2026-12-16).
+ *  Title-level, one row per media item. */
+@Entity(tableName = "watchlist")
+data class WatchlistEntity(
+    @PrimaryKey val mediaId: Long,
+    val addedAt: Long,
+)
+
+/** Display row for the Home Watchlist strip. */
+data class WatchlistItem(
+    val mediaId: Long,
+    val title: String,
+    val posterUrl: String?,
+    val imdbId: String?,
+    val addedAt: Long,
+)
+
 /** Resume cursor per channel: newest message id already scanned. */
 @Entity(tableName = "scan_cursors")
 data class ScanCursorEntity(
