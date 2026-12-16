@@ -246,7 +246,7 @@ fun DetailScreen(
     val isSeries = m.type == "series" || m.type == "anime"
     val isAnime = m.type == "anime"
     val totalsLine = if (isSeries) {
-        "${m.episodeCount} Episodes · ${formatBytes(m.totalSize)}"
+        "${m.episodeCount} EP · ${formatBytes(m.totalSize)}"
     } else {
         "${m.fileCount} file${if (m.fileCount == 1) "" else "s"} · ${formatBytes(m.totalSize)}"
     }
@@ -1010,13 +1010,13 @@ fun DetailScreen(
                     if (m.isAdultTitle()) {
                         MsTagBadge("18+", color = Color(0xFFFF453A))
                     }
+                    Text(
+                        "· $totalsLine",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MsColors.Accent,
+                    )
                 }
-                Text(
-                    totalsLine,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MsColors.Accent,
-                )
                 }
               }
                 if (!m.overview.isNullOrBlank()) {
