@@ -1078,7 +1078,18 @@ fun DetailScreen(
                             .clip(CircleShape)
                             .background(if (watchedAll) Color.White else MsColors.Surface)
                             .clickable {
-                                if (!watchedAll) {
+                                if (watchedAll) {
+                                    // Toggle off (moon 2026-12-16): whole
+                                    // entry back to unwatched.
+                                    scope.launch(Dispatchers.IO) {
+                                        files.forEach { f ->
+                                            db.watchProgressDao().markUnwatched(f.id)
+                                        }
+                                        withContext(Dispatchers.Main) {
+                                            MsToast.show("Marked as unwatched")
+                                        }
+                                    }
+                                } else {
                                     markFilesWatched(files, "Marked as watched")
                                     scope.launch(Dispatchers.IO) {
                                         db.watchlistDao().remove(mediaId)
