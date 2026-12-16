@@ -1728,18 +1728,41 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
                             scope.launch(Dispatchers.IO) {
                                 try {
                                     val now = System.currentTimeMillis()
-                                    // Title-level mark: leave the
-                                    // watchlist, and stamp the most
-                                    // recently played file finished if
-                                    // one exists (stats see the finish;
-                                    // unwatched episodes are NOT all
-                                    // stamped — semantics to confirm
-                                    // with moon in Detail discussion).
-                                    db.watchProgressDao().latestForMedia(item.mediaId)?.let { row ->
-                                        db.watchProgressDao().updatePosition(
-                                            row.streamFileId, 0L, row.durationMs, now,
-                                        )
-                                        db.watchProgressDao().markFinished(row.streamFileId, now)
+                                    // Whole-entry mark (same as Detail
+                                    // dropdown): every file finished,
+                                    // resume cleared, stats see the
+                                    // finishes via finishedAt.
+                                    val files = db.streamDao().listByMedia(item.mediaId)
+                                    val existing = db.watchProgressDao()
+                                        .getAll()
+                                        .filter { it.mediaId == item.mediaId }
+                                        .associateBy { it.streamFileId }
+                                    files.forEach { f ->
+                                        val row = existing[f.id]
+                                        if (row != null) {
+                                            db.watchProgressDao().updatePosition(
+                                                f.id, 0L, row.durationMs, now,
+                                            )
+                                            db.watchProgressDao().markFinished(f.id, now)
+                                        } else {
+                                            db.watchProgressDao().upsert(
+                                                com.moon.moonstream.index.db.WatchProgressEntity(
+                                                    mediaId = item.mediaId,
+                                                    streamFileId = f.id,
+                                                    title = item.title,
+                                                    episodeLabel = if (
+                                                        f.season != null && f.episode != null
+                                                    ) {
+                                                        "S${f.season} E${f.episode}"
+                                                    } else null,
+                                                    posterUrl = item.posterUrl,
+                                                    playedAt = now,
+                                                    positionMs = 0L,
+                                                    durationMs = 0L,
+                                                    finishedAt = now,
+                                                ),
+                                            )
+                                        }
                                     }
                                     db.watchlistDao().remove(item.mediaId)
                                     withContext(Dispatchers.Main) {
