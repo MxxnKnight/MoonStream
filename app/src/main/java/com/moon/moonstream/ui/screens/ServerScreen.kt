@@ -101,7 +101,7 @@ import androidx.compose.ui.unit.sp
 import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.index.db.ContinueWatchingItem
 import com.moon.moonstream.index.db.WatchlistItem
-import com.moon.moonstream.ui.components.IosContextMenu
+import com.moon.moonstream.ui.components.IosActionSheet
 import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.MsCard
 import com.moon.moonstream.ui.state.AppUiState
@@ -1547,24 +1547,29 @@ private fun ContinueWatchingPoster(
                 }
             }
         }
-        IosContextMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            anchorHeight = 8.dp,
-            buttons = listOf(
-                IosSheetButton(
-                    label = "Remove from Continue Watching",
-                    icon = Icons.Filled.Close,
-                    isDestructive = true,
-                    onClick = { onRemove(w) },
+        if (menuOpen) {
+            IosActionSheet(
+                onDismiss = { menuOpen = false },
+                title = w.title,
+                buttons = listOf(
+                    IosSheetButton(
+                        label = "Mark as watched",
+                        onClick = {
+                            menuOpen = false
+                            onMarkWatched(w)
+                        },
+                    ),
+                    IosSheetButton(
+                        label = "Remove from Continue Watching",
+                        isDestructive = true,
+                        onClick = {
+                            menuOpen = false
+                            onRemove(w)
+                        },
+                    ),
                 ),
-                IosSheetButton(
-                    label = "Mark as watched",
-                    icon = Icons.Filled.Check,
-                    onClick = { onMarkWatched(w) },
-                ),
-            ),
-        )
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             w.title,
@@ -1829,24 +1834,29 @@ private fun WatchlistPoster(
                 }
             }
         }
-        IosContextMenu(
-            expanded = menuOpen,
-            onDismissRequest = { menuOpen = false },
-            anchorHeight = 8.dp,
-            buttons = listOf(
-                IosSheetButton(
-                    label = "Mark as watched",
-                    icon = Icons.Filled.Check,
-                    onClick = { onMarkWatched(w) },
+        if (menuOpen) {
+            IosActionSheet(
+                onDismiss = { menuOpen = false },
+                title = w.title,
+                buttons = listOf(
+                    IosSheetButton(
+                        label = "Mark as watched",
+                        onClick = {
+                            menuOpen = false
+                            onMarkWatched(w)
+                        },
+                    ),
+                    IosSheetButton(
+                        label = "Remove from Watchlist",
+                        isDestructive = true,
+                        onClick = {
+                            menuOpen = false
+                            onRemove(w)
+                        },
+                    ),
                 ),
-                IosSheetButton(
-                    label = "Remove from Watchlist",
-                    icon = Icons.Filled.Close,
-                    isDestructive = true,
-                    onClick = { onRemove(w) },
-                ),
-            ),
-        )
+            )
+        }
         Spacer(Modifier.height(6.dp))
         Text(
             w.title,
