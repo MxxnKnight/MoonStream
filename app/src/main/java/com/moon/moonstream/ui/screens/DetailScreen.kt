@@ -1137,6 +1137,15 @@ fun DetailScreen(
                     watchedAt = watchedAt,
                     watchList = watchList,
                     onSetEpisode = { setEpisodeFile = it },
+                    onMarkBeforeEpisode = { season, episode ->
+                        markFilesWatched(
+                            files.filter {
+                                (it.season ?: 0) == season &&
+                                    (it.episode ?: Int.MAX_VALUE) < episode
+                            },
+                            "Episodes before E$episode marked as watched",
+                        )
+                    },
                     onMarkSeasonWatched = { season ->
                         markFilesWatched(
                             files.filter { (it.season ?: 0) == season },

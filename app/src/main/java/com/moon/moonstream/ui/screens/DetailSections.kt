@@ -250,6 +250,8 @@ fun SeriesSeasons(
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
     /** Hold a season pill: mark that season watched (moon's 2026-12-16). */
     onMarkSeasonWatched: ((Int) -> Unit)? = null,
+    /** Mark episodes before the currently-watching one (moon's 2026-12-16). */
+    onMarkBeforeEpisode: ((Int, Int) -> Unit)? = null,
 ) {
     // Background precompute for this opened title only. Previous data
     // stays on screen while a refresh computes, so no flicker.
@@ -273,7 +275,7 @@ fun SeriesSeasons(
     val seasonData = ready.bySeason.getValue(season)
     var seasonSheetFor by remember { mutableStateOf<Int?>(null) }
 
-    if (seasons.size > 1) {
+    if (seasons.isNotEmpty()) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
@@ -323,7 +325,34 @@ fun SeriesSeasons(
         IosActionSheet(
             onDismiss = { seasonSheetFor = null },
             title = if (heldSeason == 0) "Other files" else "Season $heldSeason",
-            buttons = listOf(
+            buttons = buildList {
+                // Currently-watching episode in this season: latest
+                // played file with real progress. Offer marking every
+                // episode before it (moon's 2026-12-16: watching E4
+                // -> mark E1-E3).
+                val seasonFileIds = files
+                    .filter { (it.season ?: 0) == heldSeason }
+                    .associateBy { it.id }
+                val currentEp = watchList
+                    .filter { row ->
+                        seasonFileIds.containsKey(row.streamFileId) &&
+                            row.positionMs > 10_000L &&
+                            (row.durationMs <= 0L || row.positionMs < row.durationMs * 0.9f)
+                    }
+                    .maxByOrNull { it.playedAt }
+                    ?.let { seasonFileIds[it.streamFileId]?.episode }
+                if (heldSeason != 0 && currentEp != null && currentEp > 1) {
+                    add(
+                        IosSheetButton(
+                            label = "Mark episodes before E$currentEp as watched",
+                            onClick = {
+                                onMarkBeforeEpisode?.invoke(heldSeason, currentEp)
+                                seasonSheetFor = null
+                            },
+                        ),
+                    )
+                }
+                add(
                 IosSheetButton(
                     label = if (heldSeason == 0) {
                         "Mark as watched"
@@ -335,7 +364,8 @@ fun SeriesSeasons(
                         seasonSheetFor = null
                     },
                 ),
-            ),
+                )
+            },
         )
     }
 
@@ -1306,10 +1336,10 @@ private fun SeasonPill(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(if (selected) MsColors.Accent else Color(0xFF1B1F27))
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
