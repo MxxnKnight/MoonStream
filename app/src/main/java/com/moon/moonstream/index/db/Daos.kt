@@ -253,6 +253,15 @@ interface MediaDao {
         now: Long,
     )
 
+    /** Entries indexed before isAdult existed (18+ filter backfill). */
+    @Query(
+        "SELECT * FROM media_items WHERE isAdult IS NULL AND imdbId IS NOT NULL LIMIT :limit",
+    )
+    suspend fun unknownAdult(limit: Int): List<MediaItemEntity>
+
+    @Query("UPDATE media_items SET isAdult = :isAdult WHERE id = :id")
+    suspend fun setIsAdult(id: Long, isAdult: Boolean)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(item: MediaItemEntity): Long
 
