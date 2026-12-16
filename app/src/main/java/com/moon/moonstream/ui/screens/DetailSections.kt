@@ -1250,7 +1250,7 @@ fun AddSubtitleSheet(
     IosBottomSheet(
         onDismissRequest = onDismiss,
     ) {
-        MsSheetContent(title = "Add Subtitle") {
+        MsSheetContent(title = "Add Subtitle", scrollable = true) {
             if (unlinked.isNotEmpty()) {
                 Text(
                     if (subQuery.isBlank()) "Unlinked subtitles (${unlinked.size})"
