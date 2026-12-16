@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Subtitles
@@ -102,7 +103,7 @@ import com.moon.moonstream.ui.components.BareIconButton
 import com.moon.moonstream.ui.components.EditMetadataSheet
 import com.moon.moonstream.ui.components.FixMode
 import com.moon.moonstream.ui.components.IosActionSheet
-import com.moon.moonstream.ui.components.IosContextMenu
+import com.moon.moonstream.ui.components.IosActionSheet
 import com.moon.moonstream.ui.components.IosDialog
 import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.IosSpinner
@@ -892,6 +893,12 @@ fun DetailScreen(
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                BareIconButton(
+                    icon = Icons.Outlined.CheckCircle,
+                    contentDescription = "Mark as watched or add to wishlist",
+                    tint = Color.White,
+                    onClick = { watchMenuOpen = true },
+                )
                 // Custom entries get an edit pencil instead of refresh
                 // (moon's 2026-11-14): no provider knows a hand-made
                 // entry, so re-fetching is useless — and a wrong re-match
@@ -930,6 +937,54 @@ fun DetailScreen(
             )
         }
 
+        if (watchMenuOpen) {
+            IosActionSheet(
+                onDismiss = { watchMenuOpen = false },
+                title = m.title,
+                buttons = listOf(
+                    IosSheetButton(
+                        label = "Mark as watched",
+                        onClick = {
+                            watchMenuOpen = false
+                            markFilesWatched(files, "Marked as watched")
+                            scope.launch(Dispatchers.IO) {
+                                db.watchlistDao().remove(mediaId)
+                            }
+                        },
+                    ),
+                    IosSheetButton(
+                        label = if (inWatchlist) {
+                            "Remove from wishlist"
+                        } else {
+                            "Add to wishlist"
+                        },
+                        isDestructive = inWatchlist,
+                        onClick = {
+                            watchMenuOpen = false
+                            scope.launch(Dispatchers.IO) {
+                                if (inWatchlist) {
+                                    db.watchlistDao().remove(mediaId)
+                                    withContext(Dispatchers.Main) {
+                                        MsToast.show("Removed from wishlist")
+                                    }
+                                } else {
+                                    db.watchlistDao().add(
+                                        WatchlistEntity(
+                                            mediaId = mediaId,
+                                            addedAt = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        MsToast.show("Added to wishlist")
+                                    }
+                                }
+                            }
+                        },
+                    ),
+                ),
+            )
+        }
+
         Column(
             Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -962,60 +1017,6 @@ fun DetailScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = MsColors.Accent,
                 )
-                }
-                Box {
-                    MsOutlinePill(
-                        text = "Watch",
-                        onClick = { watchMenuOpen = true },
-                        fontSize = 13,
-                        icon = Icons.Filled.ExpandMore,
-                    )
-                    IosContextMenu(
-                        expanded = watchMenuOpen,
-                        onDismissRequest = { watchMenuOpen = false },
-                        anchorHeight = 48.dp,
-                        popupAlignment = Alignment.BottomEnd,
-                        buttons = listOf(
-                            IosSheetButton(
-                                label = "Mark as watched",
-                                icon = Icons.Filled.Check,
-                                onClick = {
-                                    markFilesWatched(files, "Marked as watched")
-                                    scope.launch(Dispatchers.IO) {
-                                        db.watchlistDao().remove(mediaId)
-                                    }
-                                },
-                            ),
-                            IosSheetButton(
-                                label = if (inWatchlist) {
-                                    "Remove from Watchlist"
-                                } else {
-                                    "Wish to watch"
-                                },
-                                icon = Icons.Outlined.BookmarkBorder,
-                                onClick = {
-                                    scope.launch(Dispatchers.IO) {
-                                        if (inWatchlist) {
-                                            db.watchlistDao().remove(mediaId)
-                                            withContext(Dispatchers.Main) {
-                                                MsToast.show("Removed from Watchlist")
-                                            }
-                                        } else {
-                                            db.watchlistDao().add(
-                                                WatchlistEntity(
-                                                    mediaId = mediaId,
-                                                    addedAt = System.currentTimeMillis(),
-                                                ),
-                                            )
-                                            withContext(Dispatchers.Main) {
-                                                MsToast.show("Added to Watchlist")
-                                            }
-                                        }
-                                    }
-                                },
-                            ),
-                        ),
-                    )
                 }
               }
                 if (!m.overview.isNullOrBlank()) {
