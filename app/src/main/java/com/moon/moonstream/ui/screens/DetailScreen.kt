@@ -1042,7 +1042,7 @@ fun DetailScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                LimePillButton(
+                MsOutlinePill(
                     text = "Play",
                     onClick = { playContinue() },
                     modifier = Modifier.weight(1f),
