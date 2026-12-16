@@ -2101,7 +2101,6 @@ fun PlayerScreen(
     var isEnded by remember { mutableStateOf(false) }
     var currentPosition by remember { mutableLongStateOf(0L) }
     var duration by remember { mutableLongStateOf(0L) }
-    var bufferedPosition by remember { mutableLongStateOf(0L) }
     var bufferFrac by remember { mutableFloatStateOf(0f) }
     // Playback state UI (moon's bug 2026-11-02: black screen, no feedback).
     var isBuffering by remember { mutableStateOf(true) }
@@ -2222,11 +2221,16 @@ fun PlayerScreen(
         }
         player.addListener(listener)
         try {
-            var pollTick = 0
+            var lastDiskCheckMs = 0L
             var lastWinFrac: Float? = null
             while (true) {
-                currentPosition = player.currentPosition.coerceAtLeast(0L)
-                bufferedPosition = player.bufferedPosition.coerceAtLeast(0L)
+                // Optimization 1 (2026-12-16): only write state when it
+                // actually changes, and poll slower while controls are
+                // hidden. Trim keeps 100ms; visible controls keep 500ms;
+                // hidden controls use 1s (Skip/NextUp still update in time).
+                val polledPosition = player.currentPosition.coerceAtLeast(0L)
+                if (polledPosition != currentPosition) currentPosition = polledPosition
+                val bufferedPosition = player.bufferedPosition.coerceAtLeast(0L)
                 // Buffer band (moon's 2026-11-06): prefer the bytes actually
                 // downloaded ahead (mpv-style) over ExoPlayer's ~50s sliver;
                 // fall back to ExoPlayer for http/server streams.
@@ -2239,12 +2243,16 @@ fun PlayerScreen(
                 // IO switch only carries plain numbers.
                 val posNow = currentPosition
                 val durNow = duration
-                // While trimming the position polls every 100ms so the
-                // trim readbar moves smoothly; the disk check stays on
-                // its old 500ms cadence.
+                // Disk check cadence: 500ms while controls/trim are
+                // visible, 2s while controls are hidden (the buffer band
+                // is not on screen then).
+                val controlsOnScreen = controlsVisible || sheet != null || showTrimPanel
+                val nowMs = System.currentTimeMillis()
+                val diskIntervalMs = if (controlsOnScreen) 500L else 2_000L
                 if (td == null) {
                     lastWinFrac = null
-                } else if (!showTrimPanel || pollTick % 5 == 0) {
+                } else if (nowMs - lastDiskCheckMs >= diskIntervalMs) {
+                    lastDiskCheckMs = nowMs
                     lastWinFrac = withContext(Dispatchers.IO) {
                         td.downloadedAheadFraction(posNow, durNow)
                     }
@@ -2256,10 +2264,21 @@ fun PlayerScreen(
                 val posFrac = if (duration > 0L) {
                     (currentPosition.toFloat() / duration).coerceIn(0f, 1f)
                 } else 0f
-                bufferFrac = (winFrac ?: exoFrac).coerceAtLeast(posFrac).coerceIn(0f, 1f)
-                if (duration <= 0L) duration = player.duration.coerceAtLeast(0L)
-                pollTick++
-                delay(if (showTrimPanel) 100 else 500)
+                val newBufferFrac = (winFrac ?: exoFrac).coerceAtLeast(posFrac).coerceIn(0f, 1f)
+                if (kotlin.math.abs(newBufferFrac - bufferFrac) > 0.0005f) {
+                    bufferFrac = newBufferFrac
+                }
+                if (duration <= 0L) {
+                    val polledDuration = player.duration.coerceAtLeast(0L)
+                    if (polledDuration != duration) duration = polledDuration
+                }
+                delay(
+                    when {
+                        showTrimPanel -> 100L
+                        controlsOnScreen -> 500L
+                        else -> 1_000L
+                    },
+                )
             }
         } finally {
             player.removeListener(listener)
@@ -3099,76 +3118,27 @@ fun PlayerScreen(
                 // all inside one long translucent pill matching the title and
                 // player buttons (moon's pick 2026-12-07).
                 // Always show the seekbar pill, even before duration is known.
-                Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                MsColors.PlayerHudBg,
-                                RoundedCornerShape(50),
-                            )
-                            .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            // While scrubbing, show the exact target time
-                            // (not the current position) so the seek lands
-                            // precisely where the finger is pointing.
-                            formatTime(scrubMs ?: currentPosition),
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            modifier = Modifier.width(64.dp),
-                        )
-                        // Wide touch target: extra vertical padding around the slider.
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(vertical = 2.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            // Mpv-style seekbar (moon's 2026-11-06): thin at rest,
-                            // thick while seeking; played / buffered / remaining
-                            // as three distinct shades. The buffer is its own
-                            // segment now — the old Slider's track is what kept
-                            // hiding it.
-                            MoonSeekBar(
-                                positionMs = currentPosition,
-                                durationMs = duration,
-                                bufferFrac = bufferFrac,
-                                onSeek = { player.seekTo(it) },
-                                onScrubChange = { target ->
-                                    scrubMs = target
-                                    // Live frame preview while trimming.
-                                    if (showTrimPanel) {
-                                        trimRangeDragging = target != null
-                                        if (target != null) previewTrimSeek(target)
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                                style = seekbarStyle,
-                                trimStartMs = trimStartMs,
-                                trimEndMs = trimEndMs,
-                                segments = skipSegments,
-                            )
+                PlayerSeekbarPill(
+                    currentPosition = currentPosition,
+                    duration = duration,
+                    bufferFrac = bufferFrac,
+                    scrubMs = scrubMs,
+                    showRemaining = showRemaining,
+                    seekbarStyle = seekbarStyle,
+                    trimStartMs = trimStartMs,
+                    trimEndMs = trimEndMs,
+                    skipSegments = skipSegments,
+                    onSeek = { player.seekTo(it) },
+                    onScrubChange = { target ->
+                        scrubMs = target
+                        // Live frame preview while trimming.
+                        if (showTrimPanel) {
+                            trimRangeDragging = target != null
+                            if (target != null) previewTrimSeek(target)
                         }
-                        Text(
-                            if (showRemaining) {
-                                "-${formatTime((duration - currentPosition).coerceAtLeast(0L))}"
-                            } else {
-                                formatTime(duration)
-                            },
-                            color = Color.White.copy(alpha = 0.9f),
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            modifier = Modifier
-                                .width(64.dp)
-                                .clickable { showRemaining = !showRemaining },
-                            textAlign = TextAlign.End,
-                        )
-                    }
+                    },
+                    onToggleRemaining = { showRemaining = !showRemaining },
+                )
             }
         }
 
@@ -4120,6 +4090,89 @@ fun PlayerScreen(
 }
 
 
+
+
+/** Seekbar pill extracted from PlayerScreen (optimization 1, 2026-12-16):
+ *  position polling now recomposes only this pill, not the wider player UI. */
+@Composable
+private fun PlayerSeekbarPill(
+    currentPosition: Long,
+    duration: Long,
+    bufferFrac: Float,
+    scrubMs: Long?,
+    showRemaining: Boolean,
+    seekbarStyle: Int,
+    trimStartMs: Long?,
+    trimEndMs: Long?,
+    skipSegments: List<SkipSegment>,
+    onSeek: (Long) -> Unit,
+    onScrubChange: (Long?) -> Unit,
+    onToggleRemaining: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                MsColors.PlayerHudBg,
+                RoundedCornerShape(50),
+            )
+            .border(1.dp, MsColors.PlayerHudBorder, RoundedCornerShape(50))
+            .padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            // While scrubbing, show the exact target time
+            // (not the current position) so the seek lands
+            // precisely where the finger is pointing.
+            formatTime(scrubMs ?: currentPosition),
+            color = Color.White.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = FontFamily.Monospace
+            ),
+            modifier = Modifier.width(64.dp),
+        )
+        // Wide touch target: extra vertical padding around the slider.
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 2.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            // Mpv-style seekbar (moon's 2026-11-06): thin at rest,
+            // thick while seeking; played / buffered / remaining
+            // as three distinct shades. The buffer is its own
+            // segment now — the old Slider's track is what kept
+            // hiding it.
+            MoonSeekBar(
+                positionMs = currentPosition,
+                durationMs = duration,
+                bufferFrac = bufferFrac,
+                onSeek = onSeek,
+                onScrubChange = onScrubChange,
+                modifier = Modifier.fillMaxWidth(),
+                style = seekbarStyle,
+                trimStartMs = trimStartMs,
+                trimEndMs = trimEndMs,
+                segments = skipSegments,
+            )
+        }
+        Text(
+            if (showRemaining) {
+                "-${formatTime((duration - currentPosition).coerceAtLeast(0L))}"
+            } else {
+                formatTime(duration)
+            },
+            color = Color.White.copy(alpha = 0.9f),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontFamily = FontFamily.Monospace
+            ),
+            modifier = Modifier
+                .width(64.dp)
+                .clickable { onToggleRemaining() },
+            textAlign = TextAlign.End,
+        )
+    }
+}
 
 /** Gesture HUD, unlock pill, hold-speed, seek feedback and swipe-seek
  *  preview, extracted from PlayerScreen (JVM method-size limit). */
