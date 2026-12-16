@@ -1055,7 +1055,6 @@ fun AttachSubtitleDialog(
         onDismiss = onDismiss,
         title = "Attach subtitle",
         buttons = listOf(
-            IosSheetButton("Cancel", onClick = onDismiss),
             IosSheetButton(
                 label = "Attach",
                 onClick = {
@@ -1065,6 +1064,7 @@ fun AttachSubtitleDialog(
                     )
                 },
             ),
+            IosSheetButton("Cancel", onClick = onDismiss),
         ),
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
