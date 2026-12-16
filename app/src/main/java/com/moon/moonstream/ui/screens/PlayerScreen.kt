@@ -5363,6 +5363,8 @@ private fun MoonSeekBar(
             2 -> if (isScrubbing) 10.dp else 6.dp
             3 -> if (isScrubbing) 6.dp else 2.dp
             4 -> if (isScrubbing) 10.dp else 7.dp
+            5 -> if (isScrubbing) 10.dp else 7.dp
+            6 -> if (isScrubbing) 16.dp else 14.dp
             else -> if (isScrubbing) 10.dp else 4.dp
         },
         animationSpec = spring(
@@ -5499,6 +5501,36 @@ private fun MoonSeekBar(
                         .background(playedColor),
                 )
             }
+        }
+        // Chapter ticks (style 5, moon's 2026-12-16 pick): quarter marks.
+        if (style == 5) {
+            listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset {
+                            IntOffset((frac * constraints.maxWidth).roundToInt() - 1, 0)
+                        }
+                        .width(2.dp)
+                        .height(barHeight + 6.dp)
+                        .background(Color(0xFF0B0E14)),
+                )
+            }
+        }
+        // Thick pill thumb (style 6, moon's 2026-12-16 pick).
+        if (style == 6) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset {
+                        val x = displayFrac * constraints.maxWidth - 5.dp.toPx()
+                        IntOffset(x.roundToInt(), 0)
+                    }
+                    .width(10.dp)
+                    .height(24.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White),
+            )
         }
         // Segment markers (2026-11-14 redesign): drawn above the played
         // fill so they stay visible even after the segment has played.

@@ -1052,7 +1052,7 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                 info = "Tap a preview to use that seekbar in the player.",
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Moon", "iOS", "Material", "Slim", "Segmented")
+                    listOf("Moon", "iOS", "Material", "Slim", "Segmented", "Chapter", "Thick")
                         .forEachIndexed { style, name ->
                             SeekbarStylePreview(
                                 style = style,
@@ -2046,6 +2046,8 @@ private fun SeekbarStylePreview(
         2 -> 6.dp
         3 -> 2.dp
         4 -> 7.dp
+        5 -> 7.dp
+        6 -> 14.dp
         else -> 4.dp
     }
     val shape = if (style == 2) RoundedCornerShape(2.dp) else RoundedCornerShape(50)
@@ -2121,6 +2123,41 @@ private fun SeekbarStylePreview(
                         .clip(shape)
                         .background(played),
                 )
+                if (style == 5) {
+                    listOf(0.25f, 0.5f, 0.75f).forEach { frac ->
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .fillMaxWidth(frac)
+                                .height(13.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(13.dp)
+                                    .background(Color(0xFF0B0E14)),
+                            )
+                        }
+                    }
+                }
+                if (style == 6) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .fillMaxWidth(0.45f)
+                            .height(22.dp),
+                        contentAlignment = Alignment.CenterEnd,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (selected) Color.White else Color(0xFF6E6E73)),
+                        )
+                    }
+                }
                 if (style == 1 || style == 2) {
                     Box(
                         modifier = Modifier
