@@ -29,6 +29,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Arrangement
@@ -867,7 +869,14 @@ private fun FilterSheet(
     IosBottomSheet(
         onDismissRequest = onDismiss,
     ) {
-        MsSheetContent(title = "Filters", scrollable = true) {
+        // Apply pinned at bottom (moon 2026-12-16): filter rows
+        // scroll inside, button always visible.
+        MsSheetContent(title = "Filters", scrollable = false) {
+          Column(
+            modifier = Modifier
+                .heightIn(max = 540.dp)
+                .verticalScroll(rememberScrollState()),
+          ) {
             FilterRow("Quality", listOf("Any", "4K", "1080p", "720p", "480p"), quality, onQuality)
             FilterRow("Subtitles", listOf("Any", "Has subtitles", "No subtitles"), subFilter, onSubFilter)
             FilterRow(
@@ -883,6 +892,7 @@ private fun FilterSheet(
             FilterRow("Dub", listOf("Any", "Dubbed", "Original audio"), dubFilter, onDubFilter)
             FilterRow("Content", listOf("Any", "18+ only", "Hide 18+"), contentFilter, onContentFilter)
             FilterRow("Sort", listOf("Recently added", "Title A–Z", "Year", "Size"), sort, onSort)
+          }
             LimePillButton(
                 text = "Apply filters",
                 onClick = onDismiss,
