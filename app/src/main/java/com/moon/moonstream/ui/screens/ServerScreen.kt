@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -99,6 +100,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.index.db.ContinueWatchingItem
+import com.moon.moonstream.ui.components.IosContextMenu
+import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.MsCard
 import com.moon.moonstream.ui.state.AppUiState
 import com.moon.moonstream.ui.stats.StatsRange
@@ -1447,30 +1450,21 @@ private fun RecentlyAddedRow(
  * - SxxExx moved onto the poster (top-left chip), as designed.
  * - Progress line always has a visible track, even before duration is known.
  */
-/** Hold time for mark-as-watched on a Continue Watching poster
- *  (moon's 2026-11-18: a stock long-press fires at ~500ms, so the
- *  2s timer is custom). */
-private const val MARK_WATCHED_HOLD_MS = 2000L
-
 /**
- * One Continue Watching poster: tap opens Detail, holding 2s marks
- * the file watched (for a series, that episode). The hold shows a
- * scrim + a top fill line + a check fading in, so the 2s wait is
- * visible; letting go early cancels it. Its own composable so the
- * hold state is keyed per poster by the caller.
+ * One Continue Watching poster: tap opens Detail; a short long-press
+ * (~500ms, moon's 2026-12-16) opens a context menu — Remove from
+ * Continue Watching, or Mark as watched. The old 2s hold-to-mark
+ * directly is gone: holding no longer changes anything by itself.
  */
 @Composable
 private fun ContinueWatchingPoster(
     w: ContinueWatchingItem,
     onOpenDetail: (Long) -> Unit,
     onMarkWatched: (ContinueWatchingItem) -> Unit,
+    onRemove: (ContinueWatchingItem) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var holdProgress by remember { mutableFloatStateOf(0f) }
-    // Set when the hold fires, so the tap that follows the release
-    // doesn't open Detail right after marking.
-    var holdFired by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
     Column(modifier = Modifier.width(110.dp)) {
         Box(
             modifier = Modifier
@@ -1480,28 +1474,8 @@ private fun ContinueWatchingPoster(
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.streamFileId) {
                     detectTapGestures(
-                        onTap = { if (!holdFired) onOpenDetail(w.mediaId) },
-                        onPress = {
-                            holdFired = false
-                            // scope.launch: onPress runs in a
-                            // PressGestureScope, which is NOT a
-                            // CoroutineScope, so a bare launch {}
-                            // doesn't resolve here.
-                            val job = scope.launch {
-                                animate(
-                                    0f, 1f,
-                                    animationSpec = tween(MARK_WATCHED_HOLD_MS.toInt()),
-                                ) { v, _ -> holdProgress = v }
-                                holdFired = true
-                                onMarkWatched(w)
-                            }
-                            try {
-                                awaitRelease()
-                            } finally {
-                                job.cancel()
-                                holdProgress = 0f
-                            }
-                        },
+                        onTap = { onOpenDetail(w.mediaId) },
+                        onLongPress = { menuOpen = true },
                     )
                 },
         ) {
@@ -1569,32 +1543,25 @@ private fun ContinueWatchingPoster(
                     )
                 }
             }
-            // Hold-to-mark-watched cue, driven by the hold timer:
-            // scrim + a top fill line + a check fading in.
-            if (holdProgress > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * holdProgress)),
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth(holdProgress)
-                        .height(3.dp)
-                        .background(MsColors.Accent),
-                )
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .size(36.dp)
-                        .alpha(holdProgress),
-                )
-            }
         }
+        IosContextMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            anchorHeight = 8.dp,
+            buttons = listOf(
+                IosSheetButton(
+                    label = "Remove from Continue Watching",
+                    icon = Icons.Filled.Close,
+                    isDestructive = true,
+                    onClick = { onRemove(w) },
+                ),
+                IosSheetButton(
+                    label = "Mark as watched",
+                    icon = Icons.Filled.Check,
+                    onClick = { onMarkWatched(w) },
+                ),
+            ),
+        )
         Spacer(Modifier.height(6.dp))
         Text(
             w.title,
@@ -1673,6 +1640,26 @@ private fun ContinueWatchingRow(
                                 } catch (e: Exception) {
                                     com.moon.moonstream.util.AppLog.e(
                                         "CW", "markWatched FAILED: ${e.message}",
+                                    )
+                                }
+                            }
+                        },
+                        onRemove = { item ->
+                            scope.launch(Dispatchers.IO) {
+                                try {
+                                    // Remove only: resume cleared so it
+                                    // leaves the row, but NOT marked
+                                    // finished and playedAt untouched —
+                                    // stats and ordering do not change.
+                                    db.watchProgressDao().clearResume(
+                                        item.streamFileId, item.durationMs,
+                                    )
+                                    withContext(Dispatchers.Main) {
+                                        MsToast.show("Removed from Continue Watching")
+                                    }
+                                } catch (e: Exception) {
+                                    com.moon.moonstream.util.AppLog.e(
+                                        "CW", "remove FAILED: ${e.message}",
                                     )
                                 }
                             }
