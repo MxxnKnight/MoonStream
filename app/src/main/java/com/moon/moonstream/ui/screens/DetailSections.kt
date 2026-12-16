@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
@@ -1256,7 +1258,7 @@ fun AddSubtitleSheet(
     IosBottomSheet(
         onDismissRequest = onDismiss,
     ) {
-        MsSheetContent(title = "Add Subtitle", scrollable = true) {
+        MsSheetContent(title = "Add Subtitle", scrollable = false) {
             if (unlinked.isNotEmpty()) {
                 Text(
                     if (subQuery.isBlank()) "Unlinked subtitles (${unlinked.size})"
@@ -1272,23 +1274,25 @@ fun AddSubtitleSheet(
                     hint = "Search subtitles",
                     modifier = Modifier.fillMaxWidth(),
                 )
-                subFiltered.take(8).forEach { sub ->
-                    SubtitleRow(
-                        sub = sub,
-                        actionLabel = "Attach",
-                        onAction = { onAttachExisting(sub) },
-                        onDelete = null,
-                    )
+                // Only the list scrolls: search stays pinned above it and
+                // the Telegram-link section stays visible below it
+                // (moon's 2026-12-16).
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    subFiltered.forEach { sub ->
+                        SubtitleRow(
+                            sub = sub,
+                            actionLabel = "Attach",
+                            onAction = { onAttachExisting(sub) },
+                            onDelete = null,
+                        )
+                    }
                 }
-                if (subFiltered.size > 8) {
-                    Text(
-                        if (subQuery.isBlank()) "…and ${subFiltered.size - 8} more (see the Unlinked section below)."
-                        else "…and ${subFiltered.size - 8} more matches — narrow your search.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MsColors.TextSecondary,
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
             }
             Text(
                 "Or add via Telegram link",
