@@ -55,6 +55,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.filled.Subtitles
@@ -982,14 +983,19 @@ fun DetailScreen(
                         fontSize = metaFontSize,
                         maxLines = 1,
                         softWrap = false,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MsColors.Accent,
+                        color = MsColors.TextSecondary,
                     )
                 }
                 }
               }
                 if (!m.overview.isNullOrBlank()) {
                     var expanded by remember { mutableStateOf(false) }
+                    Column(
+                        modifier = Modifier.animateContentSize(
+                            animationSpec = tween(durationMillis = 250),
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                     Text(
                         m.overview!!,
                         style = MaterialTheme.typography.bodyMedium,
@@ -1005,14 +1011,16 @@ fun DetailScreen(
                     )
                     Text(
                         if (expanded) "Show less ⌃" else "Show more ⌄",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
                         color = MsColors.Accent,
                         modifier = Modifier.clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                         ) { expanded = !expanded },
                     )
+                    }
                 }
             }
 
