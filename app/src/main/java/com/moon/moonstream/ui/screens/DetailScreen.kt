@@ -12,6 +12,11 @@ import com.moon.moonstream.ui.components.MsToast
 import com.moon.moonstream.ui.player.PlayerUrls
 import com.moon.moonstream.ui.player.StreamWarmer
 import com.moon.moonstream.util.AppLog
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -1063,8 +1068,37 @@ fun DetailScreen(
                 }
                 else -> "Resume"
             }
+            // Smooth width animation (moon 2026-12-16): the check/plus
+            // group grows 0 -> 112dp with one tween, so Play shrinks
+            // evenly with no jump at the end. Dots rotate 90 degrees
+            // with the same timing instead of swapping icon suddenly.
+            val groupWidth by animateDpAsState(
+                if (playExpanded) 112.dp else 0.dp,
+                animationSpec = tween(280),
+                label = "playGroupWidth",
+            )
+            val groupAlpha by animateFloatAsState(
+                if (playExpanded) 1f else 0f,
+                animationSpec = tween(280),
+                label = "playGroupAlpha",
+            )
+            val dotsRotation by animateFloatAsState(
+                if (playExpanded) 90f else 0f,
+                animationSpec = tween(280),
+                label = "dotsRotation",
+            )
+            val dotsBg by animateColorAsState(
+                if (playExpanded) Color.White else MsColors.Surface,
+                animationSpec = tween(280),
+                label = "dotsBg",
+            )
+            val dotsTint by animateColorAsState(
+                if (playExpanded) Color.Black else Color.White,
+                animationSpec = tween(280),
+                label = "dotsTint",
+            )
             Row(
-                modifier = Modifier.fillMaxWidth().animateContentSize(),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1076,12 +1110,16 @@ fun DetailScreen(
                     cornerRadius = 999,
                     icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
                 )
-                AnimatedVisibility(
-                    visible = playExpanded,
-                    enter = expandHorizontally() + fadeIn(),
-                    exit = shrinkHorizontally() + fadeOut(),
+                Box(
+                    modifier = Modifier
+                        .width(groupWidth)
+                        .clipToBounds()
+                        .graphicsLayer { alpha = groupAlpha },
                 ) {
-                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                  Row(
+                      modifier = Modifier.width(112.dp),
+                      horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
                     Box(
                         modifier = Modifier
                             .size(52.dp)
@@ -1155,15 +1193,17 @@ fun DetailScreen(
                     modifier = Modifier
                         .size(52.dp)
                         .clip(CircleShape)
-                        .background(if (playExpanded) Color.White else MsColors.Surface)
+                        .background(dotsBg)
                         .clickable { playExpanded = !playExpanded },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        if (playExpanded) Icons.Filled.MoreVert else Icons.Filled.MoreHoriz,
+                        Icons.Filled.MoreHoriz,
                         contentDescription = "More actions",
-                        tint = if (playExpanded) Color.Black else Color.White,
-                        modifier = Modifier.size(24.dp),
+                        tint = dotsTint,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .graphicsLayer { rotationZ = dotsRotation },
                     )
                 }
             }
