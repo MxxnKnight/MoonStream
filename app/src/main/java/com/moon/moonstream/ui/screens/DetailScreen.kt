@@ -49,6 +49,9 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.animation.animateContentSize
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -1013,10 +1016,15 @@ fun DetailScreen(
 
             // Play (ChatGPT mockup pick, moon 2026-12-16): wide solid
             // accent button, then all actions in one dark card row.
-            // Play + 3-dot expand (moon's idea 2026-12-16, Nuvio-style):
-            // tapping the dots shrinks Play and reveals two icon buttons:
-            // mark as watched and add/remove wishlist.
-            var playExpanded by remember { mutableStateOf(false) }
+            // Play row, Nuvio-style (moon's video 2026-12-16):
+            // expanded = Play + check (watched) + plus (wishlist) +
+            // white 3-dot; tapping 3-dot collapses to wide Play +
+            // horizontal dots, tapping again expands. Active icons
+            // turn white with a black glyph.
+            var playExpanded by remember { mutableStateOf(true) }
+            val watchedAll = files.isNotEmpty() && files.all { f ->
+                watchList.any { it.streamFileId == f.id && it.finishedAt != null }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1029,33 +1037,18 @@ fun DetailScreen(
                     fontSize = 16,
                     icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
                 )
-                if (!playExpanded) {
+                if (playExpanded) {
                     Box(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(MsColors.Surface)
-                            .clickable { playExpanded = true },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            Icons.Filled.MoreVert,
-                            contentDescription = "More actions",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MsColors.Surface)
+                            .background(if (watchedAll) Color.White else MsColors.Surface)
                             .clickable {
-                                playExpanded = false
-                                markFilesWatched(files, "Marked as watched")
-                                scope.launch(Dispatchers.IO) {
-                                    db.watchlistDao().remove(mediaId)
+                                if (!watchedAll) {
+                                    markFilesWatched(files, "Marked as watched")
+                                    scope.launch(Dispatchers.IO) {
+                                        db.watchlistDao().remove(mediaId)
+                                    }
                                 }
                             },
                         contentAlignment = Alignment.Center,
@@ -1063,7 +1056,7 @@ fun DetailScreen(
                         Icon(
                             Icons.Outlined.CheckCircle,
                             contentDescription = "Mark as watched",
-                            tint = MsColors.Accent,
+                            tint = if (watchedAll) Color.Black else Color.White,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -1071,9 +1064,8 @@ fun DetailScreen(
                         modifier = Modifier
                             .size(52.dp)
                             .clip(CircleShape)
-                            .background(MsColors.Surface)
+                            .background(if (inWatchlist) Color.White else MsColors.Surface)
                             .clickable {
-                                playExpanded = false
                                 scope.launch(Dispatchers.IO) {
                                     if (inWatchlist) {
                                         db.watchlistDao().remove(mediaId)
@@ -1096,12 +1088,27 @@ fun DetailScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            Icons.Outlined.BookmarkBorder,
+                            if (inWatchlist) Icons.Filled.Check else Icons.Filled.Add,
                             contentDescription = "Add to wishlist",
-                            tint = if (inWatchlist) MsColors.Accent else Color.White,
+                            tint = if (inWatchlist) Color.Black else Color.White,
                             modifier = Modifier.size(24.dp),
                         )
                     }
+                }
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(if (playExpanded) Color.White else MsColors.Surface)
+                        .clickable { playExpanded = !playExpanded },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (playExpanded) Icons.Filled.MoreVert else Icons.Filled.MoreHoriz,
+                        contentDescription = "More actions",
+                        tint = if (playExpanded) Color.Black else Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
                 }
             }
             Row(
