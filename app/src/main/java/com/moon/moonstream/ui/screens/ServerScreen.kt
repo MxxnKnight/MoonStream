@@ -211,12 +211,6 @@ fun ServerScreen(
 
         WatchlistRow(onOpenDetail = onOpenDetail)
 
-        Text(
-            "Paste the manifest URL into Stremio or Nuvio to browse your library.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MsColors.TextSecondary,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
         // Room for the floating pill: last content scrolls fully into view.
         Spacer(Modifier.height(106.dp))
     }
