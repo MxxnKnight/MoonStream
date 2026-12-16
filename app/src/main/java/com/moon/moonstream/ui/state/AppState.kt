@@ -96,6 +96,12 @@ object AppUiState {
     /** Bottom pill look (moon 2026-12-16): 0 blur+border, 1 blur,
      *  2 translucent+border, 3 translucent, 4 solid, 5 white glass. */
     var pillStyle by mutableStateOf(0)
+    /** Bottom pill customization (moon 2026-12-16): blur radius dp,
+     *  darkness percent, border strength percent, capsule gloss percent. */
+    var pillBlurDp by mutableStateOf(4)
+    var pillDarkness by mutableStateOf(82)
+    var pillBorder by mutableStateOf(22)
+    var pillCapsule by mutableStateOf(22)
     /** Settings sub-screen route (moon's bug 2026-11-04: preserve across tab switches).
      *  Null = main settings list, otherwise the section name. */
     var settingsRoute by mutableStateOf<String?>(null)
@@ -151,6 +157,10 @@ object AppUiState {
         amoled = prefs.getBoolean("amoled", false)
         amoledCardBorders = prefs.getBoolean("amoled_card_borders", true)
         pillStyle = prefs.getInt("pill_style", 0).coerceIn(0, 5)
+        pillBlurDp = prefs.getInt("pill_blur_dp", 4).coerceIn(0, 24)
+        pillDarkness = prefs.getInt("pill_darkness", 82).coerceIn(0, 100)
+        pillBorder = prefs.getInt("pill_border", 22).coerceIn(0, 60)
+        pillCapsule = prefs.getInt("pill_capsule", 22).coerceIn(0, 60)
         loggedIn = prefs.getBoolean("logged_in", false)
         cacheMaxMb = prefs.getInt("cache_max_mb", 2048).coerceAtLeast(0)
         playerBufferS = prefs.getInt("player_buffer_s", 50).coerceIn(10, 300)
@@ -208,6 +218,26 @@ object AppUiState {
         pillStyle = style.coerceIn(0, 5)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putInt("pill_style", pillStyle).commit()
+    }
+    fun setPillBlurDp(v: Int, context: Context) {
+        pillBlurDp = v.coerceIn(0, 24)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("pill_blur_dp", pillBlurDp).commit()
+    }
+    fun setPillDarkness(v: Int, context: Context) {
+        pillDarkness = v.coerceIn(0, 100)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("pill_darkness", pillDarkness).commit()
+    }
+    fun setPillBorder(v: Int, context: Context) {
+        pillBorder = v.coerceIn(0, 60)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("pill_border", pillBorder).commit()
+    }
+    fun setPillCapsule(v: Int, context: Context) {
+        pillCapsule = v.coerceIn(0, 60)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("pill_capsule", pillCapsule).commit()
     }
 
     fun setLoggedIn(context: Context) {

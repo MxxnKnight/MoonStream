@@ -1064,7 +1064,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                         AppUiState.pillStyle == 4 ->
                                             Modifier.background(Color(0xFF151A24))
                                         AppUiState.pillStyle == 2 || AppUiState.pillStyle == 3 ->
-                                            Modifier.background(Color(0xFF121620).copy(alpha = 0.78f))
+                                            Modifier.background(Color(0xFF121620).copy(alpha = AppUiState.pillDarkness / 100f))
                                         screenSwitching ->
                                             Modifier.background(
                                                 if (AppUiState.pillStyle == 5) {
@@ -1083,9 +1083,9 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                 )
                                             } else {
                                                 HazeStyle(
-                                                    backgroundColor = Color.Black.copy(alpha = 0.82f),
-                                                    tint = HazeTint(Color.Black.copy(alpha = 0.60f)),
-                                                    blurRadius = 4.dp,
+                                                    backgroundColor = Color.Black.copy(alpha = AppUiState.pillDarkness / 100f),
+                                                    tint = HazeTint(Color.Black.copy(alpha = (AppUiState.pillDarkness * 0.73f) / 100f)),
+                                                    blurRadius = AppUiState.pillBlurDp.dp,
                                                     noiseFactor = 0f,
                                                 )
                                             }
@@ -1100,7 +1100,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                     ) {
                                         Modifier.border(
                                             1.dp,
-                                            Color.White.copy(alpha = 0.22f),
+                                            Color.White.copy(alpha = AppUiState.pillBorder / 100f),
                                             pillShape,
                                         )
                                     } else {
@@ -1143,7 +1143,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                     // Brighter while the finger holds it, so a
                                     // drag reads as "I grabbed it" (2026-11-09).
                                     .background(
-                                        Color.White.copy(alpha = if (capsuleDragging) 0.30f else 0.22f)
+                                        Color.White.copy(alpha = (AppUiState.pillCapsule + if (capsuleDragging) 8 else 0) / 100f)
                                     ),
                             )
                         }

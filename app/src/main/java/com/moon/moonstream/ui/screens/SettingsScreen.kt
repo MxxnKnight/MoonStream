@@ -94,6 +94,7 @@ import com.moon.moonstream.ui.components.IosSheetButton
 import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsCard
 import com.moon.moonstream.ui.components.MsDropdown
+import com.moon.moonstream.ui.components.MsSlider
 import com.moon.moonstream.ui.components.MsGroupHeader
 import com.moon.moonstream.ui.components.MsOutlinePill
 import com.moon.moonstream.ui.components.MsSegmented
@@ -1197,6 +1198,82 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
                         }
                     },
                 )
+            }
+            SettingBlock(
+                title = "Pill blur",
+                info = "How strong the frosted blur is. Higher looks more glassy but costs more GPU. 0 turns blur off.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MsSlider(
+                        value = AppUiState.pillBlurDp.toFloat(),
+                        onValueChange = { AppUiState.setPillBlurDp(it.toInt(), context) },
+                        valueRange = 0f..24f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${AppUiState.pillBlurDp}dp",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MsColors.TextSecondary,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
+            }
+            SettingBlock(
+                title = "Pill darkness",
+                info = "How black the pill fill is. Lower lets more poster colour show through.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MsSlider(
+                        value = AppUiState.pillDarkness.toFloat(),
+                        onValueChange = { AppUiState.setPillDarkness(it.toInt(), context) },
+                        valueRange = 0f..100f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${AppUiState.pillDarkness}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MsColors.TextSecondary,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
+            }
+            SettingBlock(
+                title = "Pill border",
+                info = "Strength of the thin light edge around the pill. 0 hides it.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MsSlider(
+                        value = AppUiState.pillBorder.toFloat(),
+                        onValueChange = { AppUiState.setPillBorder(it.toInt(), context) },
+                        valueRange = 0f..60f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${AppUiState.pillBorder}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MsColors.TextSecondary,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
+            }
+            SettingBlock(
+                title = "Capsule gloss",
+                info = "How bright the sliding selected-tab capsule is. Lower is less glossy.",
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    MsSlider(
+                        value = AppUiState.pillCapsule.toFloat(),
+                        onValueChange = { AppUiState.setPillCapsule(it.toInt(), context) },
+                        valueRange = 0f..60f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "${AppUiState.pillCapsule}%",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MsColors.TextSecondary,
+                        modifier = Modifier.width(48.dp),
+                    )
+                }
             }
             // Moved here from the removed Scanning & Matching section
             // (moon's 2026-11-29): these four build and show the library.
