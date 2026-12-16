@@ -1670,6 +1670,7 @@ private fun DetailActionItem(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
             color = MsColors.TextSecondary,
             maxLines = 1,
             softWrap = false,
