@@ -257,7 +257,6 @@ fun DetailScreen(
     // Wish to watch (watchlist toggle).
     val inWatchlist by db.watchlistDao().observeIsInWatchlist(mediaId)
         .collectAsState(initial = false)
-    var watchMenuOpen by remember { mutableStateOf(false) }
 
     // Mark files watched (whole entry or one season): every file gets
     // a finished stamp, resume cleared. Files never played get a fresh
@@ -895,12 +894,6 @@ fun DetailScreen(
                     .padding(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BareIconButton(
-                    icon = Icons.Outlined.CheckCircle,
-                    contentDescription = "Mark as watched or add to wishlist",
-                    tint = Color.White,
-                    onClick = { watchMenuOpen = true },
-                )
                 // Custom entries get an edit pencil instead of refresh
                 // (moon's 2026-11-14): no provider knows a hand-made
                 // entry, so re-fetching is useless — and a wrong re-match
@@ -936,54 +929,6 @@ fun DetailScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(16.dp),
-            )
-        }
-
-        if (watchMenuOpen) {
-            IosActionSheet(
-                onDismiss = { watchMenuOpen = false },
-                title = m.title,
-                buttons = listOf(
-                    IosSheetButton(
-                        label = "Mark as watched",
-                        onClick = {
-                            watchMenuOpen = false
-                            markFilesWatched(files, "Marked as watched")
-                            scope.launch(Dispatchers.IO) {
-                                db.watchlistDao().remove(mediaId)
-                            }
-                        },
-                    ),
-                    IosSheetButton(
-                        label = if (inWatchlist) {
-                            "Remove from wishlist"
-                        } else {
-                            "Add to wishlist"
-                        },
-                        isDestructive = inWatchlist,
-                        onClick = {
-                            watchMenuOpen = false
-                            scope.launch(Dispatchers.IO) {
-                                if (inWatchlist) {
-                                    db.watchlistDao().remove(mediaId)
-                                    withContext(Dispatchers.Main) {
-                                        MsToast.show("Removed from wishlist")
-                                    }
-                                } else {
-                                    db.watchlistDao().add(
-                                        WatchlistEntity(
-                                            mediaId = mediaId,
-                                            addedAt = System.currentTimeMillis(),
-                                        ),
-                                    )
-                                    withContext(Dispatchers.Main) {
-                                        MsToast.show("Added to wishlist")
-                                    }
-                                }
-                            }
-                        },
-                    ),
-                ),
             )
         }
 
