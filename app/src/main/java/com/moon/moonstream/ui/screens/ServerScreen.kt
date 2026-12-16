@@ -398,7 +398,10 @@ private fun ServerCard(on: Boolean, onToggle: () -> Unit) {
     var drawerFullHeightPx by remember {
         mutableIntStateOf(with(density) { 58.dp.toPx() }.roundToInt())
     }
-    val drawerReveal = progress.coerceIn(0f, 1f)
+    // URL only once the swipe has basically committed (past the 70%
+    // on-threshold) — never while merely dragging with server off
+    // (moon's 2026-12-16 video).
+    val drawerReveal = ((progress - 0.7f) / 0.3f).coerceIn(0f, 1f)
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // Main card.
