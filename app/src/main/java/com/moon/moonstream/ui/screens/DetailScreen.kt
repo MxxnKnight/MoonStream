@@ -29,6 +29,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -1207,29 +1211,47 @@ fun DetailScreen(
                     )
                 }
             }
+            // Action bar segments (moon 2026-12-16): thin dividers
+            // between items; press highlight fills the whole segment
+            // top-to-bottom, divider-to-divider, end segments follow
+            // the card corners.
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
                     .clip(RoundedCornerShape(26.dp))
-                    .background(MsColors.Surface)
-                    .padding(vertical = 12.dp, horizontal = 6.dp),
+                    .background(MsColors.Surface),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                DetailActionItem("Merge", Icons.Outlined.CallMerge, Modifier.weight(1f)) {
+                DetailActionItem(
+                    "Merge",
+                    Icons.Outlined.CallMerge,
+                    Modifier.weight(1f),
+                    RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp),
+                ) {
                     fixMode = FixMode.MERGE
                 }
+                ActionDivider()
                 DetailActionItem(
                     "Subtitle",
                     ImageVector.vectorResource(R.drawable.ic_lucide_captions),
                     Modifier.weight(1f),
                 ) { showAddSubtitle = true }
+                ActionDivider()
                 DetailActionItem("Fix", Icons.Outlined.AutoFixHigh, Modifier.weight(1f)) {
                     fixMode = FixMode.FIX_TITLE
                 }
+                ActionDivider()
                 DetailActionItem("Add", Icons.Outlined.AddLink, Modifier.weight(1f)) {
                     showAddStream = true
                 }
-                DetailActionItem("Move to", Icons.Outlined.SwapHoriz, Modifier.weight(1f)) {
+                ActionDivider()
+                DetailActionItem(
+                    "Move to",
+                    Icons.Outlined.SwapHoriz,
+                    Modifier.weight(1f),
+                    RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp),
+                ) {
                     showMoveSheet = true
                 }
             }
@@ -1786,21 +1808,30 @@ private fun mimeForFile(fileName: String): String {
 
 
 @Composable
+private fun ActionDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .padding(vertical = 12.dp)
+            .width(1.dp)
+            .background(Color.White.copy(alpha = 0.08f)),
+    )
+}
+
+@Composable
 private fun DetailActionItem(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
+    shape: Shape = RectangleShape,
     onClick: () -> Unit,
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() },
-                onClick = onClick,
-            )
-            .padding(vertical = 4.dp),
+            .fillMaxHeight()
+            .clip(shape)
+            .clickable(onClick = onClick)
+            .padding(vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
