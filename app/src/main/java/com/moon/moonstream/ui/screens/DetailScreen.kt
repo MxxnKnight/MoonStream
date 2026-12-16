@@ -1009,17 +1009,27 @@ fun DetailScreen(
                             interactionSource = remember { MutableInteractionSource() },
                         ) { expanded = !expanded },
                     )
-                    Text(
-                        if (expanded) "Show less ⌃" else "Show more ⌄",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = MsColors.Accent,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
                         ) { expanded = !expanded },
-                    )
+                    ) {
+                        Text(
+                            if (expanded) "Show less" else "Show more",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MsColors.Accent,
+                        )
+                        Icon(
+                            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = null,
+                            tint = MsColors.Accent,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     }
                 }
             }
@@ -1173,10 +1183,10 @@ fun DetailScreen(
                     ImageVector.vectorResource(R.drawable.ic_lucide_captions),
                     Modifier.weight(1f),
                 ) { showAddSubtitle = true }
-                DetailActionItem("Fix Metadata", Icons.Outlined.AutoFixHigh, Modifier.weight(1f)) {
+                DetailActionItem("Fix", Icons.Outlined.AutoFixHigh, Modifier.weight(1f)) {
                     fixMode = FixMode.FIX_TITLE
                 }
-                DetailActionItem("Add Stream", Icons.Outlined.AddLink, Modifier.weight(1f)) {
+                DetailActionItem("Add", Icons.Outlined.AddLink, Modifier.weight(1f)) {
                     showAddStream = true
                 }
                 DetailActionItem("Move to", Icons.Outlined.SwapHoriz, Modifier.weight(1f)) {
@@ -1745,7 +1755,11 @@ private fun DetailActionItem(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable(
+                indication = null,
+                interactionSource = remember { MutableInteractionSource() },
+                onClick = onClick,
+            )
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1754,7 +1768,7 @@ private fun DetailActionItem(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 9.sp,
+            fontSize = 10.sp,
             color = MsColors.TextSecondary,
             maxLines = 1,
             softWrap = false,
