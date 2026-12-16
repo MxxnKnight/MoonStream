@@ -181,30 +181,6 @@ class MainActivity : ComponentActivity() {
                 com.moon.moonstream.ui.state.SettingsPrefs.setBool(this@MainActivity, "aggregates_repaired_20261119", true)
                 com.moon.moonstream.util.AppLog.i("LIB", "repaired stored aggregates (one-time)")
             }
-            // 18+ backfill (moon's 2026-12-16: filter found nothing):
-            // entries indexed before isAdult existed have it NULL and
-            // their stored genres rarely say erotic, so ask Cinemeta
-            // by IMDb id in small batches until none are unknown.
-            var filled = 0
-            while (true) {
-                val batch = db.mediaDao().unknownAdult(60)
-                if (batch.isEmpty()) break
-                var progressed = false
-                for (item in batch) {
-                    val flag = com.moon.moonstream.index.match.MetadataMatcher
-                        .fetchAdultFlag(item.imdbId!!, item.type)
-                    if (flag != null) {
-                        db.mediaDao().setIsAdult(item.id, flag)
-                        filled++
-                        progressed = true
-                    }
-                    kotlinx.coroutines.delay(150)
-                }
-                if (!progressed) break
-            }
-            if (filled > 0) {
-                com.moon.moonstream.util.AppLog.i("LIB", "18+ backfill filled $filled entries")
-            }
         } catch (e: Exception) {
             com.moon.moonstream.util.AppLog.w("LIB", "empty-entry cleanup failed: ${e.message}")
         }

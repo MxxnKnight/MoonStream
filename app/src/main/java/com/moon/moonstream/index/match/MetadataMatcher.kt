@@ -993,19 +993,6 @@ object MetadataMatcher {
         }
     }
 
-    /** Adult flag from Cinemeta genres by IMDb id (18+ backfill).
-     *  Null when Cinemeta has nothing, so the entry retries later. */
-    fun fetchAdultFlag(imdbId: String, type: String): Boolean? {
-        val kind = if (type == "movie") "movie" else "series"
-        return try {
-            val root = getJson("https://v3-cinemeta.strem.io/meta/$kind/$imdbId.json")
-                ?.optJSONObject("meta") ?: return null
-            adultFromGenres(jsonGenres(root))
-        } catch (e: Exception) {
-            null
-        }
-    }
-
     /**
      * Landscape backdrop URL for a title (Cinemeta `background`), or null.
      * Free, no key — one call per entry, cached in the DB by the caller.
