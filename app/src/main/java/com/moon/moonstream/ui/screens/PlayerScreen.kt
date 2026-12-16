@@ -4563,11 +4563,25 @@ private fun loadSubtitleBrowserRoots(
 ): List<SubtitleBrowserRoot> {
     val raw = context.getSharedPreferences(SUBTITLE_BROWSER_PREFS, android.content.Context.MODE_PRIVATE)
         .getStringSet(SUBTITLE_BROWSER_ROOTS, emptySet()).orEmpty()
-    return raw.mapNotNull { value ->
+    val granted = raw.mapNotNull { value ->
         val parts = value.split("\n", limit = 2)
         if (parts.size != 2) null
         else SubtitleBrowserRoot(Uri.parse(parts[0]), parts[1])
     }.sortedBy { it.name.lowercase() }
+    // Full storage access (moon 2026-12-16): when allowed in
+    // Settings, internal storage incl. Downloads browses directly.
+    return if (android.os.Build.VERSION.SDK_INT >= 30 &&
+        android.os.Environment.isExternalStorageManager()
+    ) {
+        listOf(
+            SubtitleBrowserRoot(
+                Uri.fromFile(android.os.Environment.getExternalStorageDirectory()),
+                "Internal storage (full)",
+            ),
+        ) + granted
+    } else {
+        granted
+    }
 }
 
 private fun saveSubtitleBrowserRoot(
@@ -4632,6 +4646,30 @@ private fun listSubtitleBrowserEntries(
     context: android.content.Context,
     uri: Uri,
 ): List<SubtitleBrowserEntry> {
+    if (uri.scheme == "file") {
+        val dir = java.io.File(uri.path ?: return emptyList())
+        return (dir.listFiles()?.toList() ?: emptyList())
+            .mapNotNull { file ->
+                val name = file.name
+                if (name.startsWith(".")) return@mapNotNull null
+                val ext = name.substringAfterLast('.', "").lowercase()
+                if (!file.isDirectory && ext != "zip" &&
+                    ext !in setOf("srt", "ass", "ssa", "vtt", "sub")
+                ) {
+                    return@mapNotNull null
+                }
+                SubtitleBrowserEntry(
+                    uri = Uri.fromFile(file),
+                    name = name,
+                    isDirectory = file.isDirectory,
+                    sizeBytes = if (file.isDirectory) 0L else file.length(),
+                )
+            }
+            .sortedWith(
+                compareBy<SubtitleBrowserEntry> { !it.isDirectory }
+                    .thenBy { it.name.lowercase() },
+            )
+    }
     val folder = androidx.documentfile.provider.DocumentFile.fromTreeUri(context, uri)
         ?: return emptyList()
     return folder.listFiles()

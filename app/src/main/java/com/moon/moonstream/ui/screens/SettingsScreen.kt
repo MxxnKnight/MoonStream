@@ -901,6 +901,34 @@ fun SettingsScreen(onOpenLogs: () -> Unit = {}, onLoggedOut: () -> Unit = {}) {
             }
             CacheStorageBlock()
             SettingRow(
+                title = "Full storage access",
+                info = "Lets the subtitle browser open all of internal storage, including Downloads. Android does not allow granting the Downloads folder itself, so this is the only way in. Tap to allow it in Android settings.",
+            ) {
+                val granted = android.os.Build.VERSION.SDK_INT >= 30 &&
+                    android.os.Environment.isExternalStorageManager()
+                MsOutlinePill(
+                    text = if (granted) "Allowed" else "Allow",
+                    fontSize = 12,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    android.net.Uri.parse("package:" + context.packageName),
+                                ),
+                            )
+                        } catch (e: Exception) {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION,
+                                ),
+                            )
+                        }
+                    },
+                )
+            }
+            SettingRow(
                 title = "Max file size (MB)",
                 info = "Skip files bigger than this during scans. Leave empty for no limit. Useful if you only want smaller files indexed.",
             ) {
