@@ -1025,13 +1025,31 @@ fun DetailScreen(
             val watchedAll = files.isNotEmpty() && files.all { f ->
                 watchList.any { it.streamFileId == f.id && it.finishedAt != null }
             }
+            // Resume label (moon 2026-12-16): half-watched movie shows
+            // "Resume", series shows "Resume S03 Ep 03".
+            val resumeRec = watchList
+                .filter {
+                    it.positionMs > 10_000 &&
+                        (it.durationMs <= 0 || it.positionMs < it.durationMs * 9 / 10)
+                }
+                .maxByOrNull { it.playedAt }
+            val resumeFile = resumeRec?.let { rec -> files.find { it.id == rec.streamFileId } }
+            val playLabel = when {
+                resumeRec == null -> "Play"
+                resumeFile?.episode != null -> {
+                    val sn = (resumeFile.season ?: 0).toString().padStart(2, '0')
+                    val ep = resumeFile.episode.toString().padStart(2, '0')
+                    "Resume S$sn Ep $ep"
+                }
+                else -> "Resume"
+            }
             Row(
                 modifier = Modifier.fillMaxWidth().animateContentSize(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 LimePillButton(
-                    text = "Play",
+                    text = playLabel,
                     onClick = { playContinue() },
                     modifier = Modifier.weight(1f),
                     fontSize = 16,
