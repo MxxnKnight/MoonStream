@@ -1051,79 +1051,54 @@ fun DetailScreen(
                             interactionSource = remember { MutableInteractionSource() },
                         ) { expanded = !expanded },
                     )
+                    Text(
+                        if (expanded) "Show less ⌃" else "Show more ⌄",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MsColors.Accent,
+                        modifier = Modifier.clickable(
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() },
+                        ) { expanded = !expanded },
+                    )
                 }
             }
 
-            // Three equal pill buttons: Play / Merge / Subtitle.
-            Row(
+            // Play (ChatGPT mockup pick, moon 2026-12-16): wide solid
+            // accent button, then all actions in one dark card row.
+            LimePillButton(
+                text = "Play",
+                onClick = { playContinue() },
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MsOutlinePill(
-                    text = "Play",
-                    onClick = { playContinue() },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13,
-                    // Lucide icons (moon's 2026-11-10 picks): circle-play.
-                    icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
-                )
-                MsOutlinePill(
-                    // Merge (moon's 2026-11-28): the main Copy was useless
-                    // — each stream row has its own copy button. This
-                    // merges the whole entry into a picked library entry.
-                    text = "Merge",
-                    onClick = { fixMode = FixMode.MERGE },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13,
-                    icon = Icons.Outlined.CallMerge,
-                )
-                MsOutlinePill(
-                    // "Subtitle" not "Add Subtitle" (moon's 2026-11-10):
-                    // the label was already clipping at 13sp, and the icon
-                    // needs the room.
-                    text = "Subtitle",
-                    onClick = { showAddSubtitle = true },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13,
-                    // Lucide icons (moon's 2026-11-10 picks): captions.
-                    icon = ImageVector.vectorResource(R.drawable.ic_lucide_captions),
-                )
-            }
-
-            // Secondary actions (moon's 2026-11-07 + 2026-11-09 icons):
-            // Fix Metadata / Add Stream share one row, the move-between-
-            // tabs pill gets its own full-width row. "Add Custom Stream"
-            // was clipped even here, so the label is "Add Stream" now
-            // (moon's 2026-11-19) — same for "Copy Link", now "Copy".
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                MsOutlinePill(
-                    text = "Fix Metadata",
-                    onClick = { fixMode = FixMode.FIX_TITLE },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13,
-                    icon = Icons.Outlined.AutoFixHigh,
-                )
-                MsOutlinePill(
-                    text = "Add Stream",
-                    onClick = { showAddStream = true },
-                    modifier = Modifier.weight(1f),
-                    fontSize = 13,
-                    icon = Icons.Outlined.AddLink,
-                )
-            }
-            // "Move to" sheet (moon's 2026-11-15): one button instead of
-            // a growing row — type moves + "Custom content" for local
-            // titles with no provider page.
-            MsOutlinePill(
-                text = "Move to",
-                onClick = { showMoveSheet = true },
-                modifier = Modifier.fillMaxWidth(),
-                fontSize = 13,
-                icon = Icons.Outlined.SwapHoriz,
+                fontSize = 16,
+                icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
             )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MsColors.Surface)
+                    .padding(vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DetailActionItem("Merge", Icons.Outlined.CallMerge, Modifier.weight(1f)) {
+                    fixMode = FixMode.MERGE
+                }
+                DetailActionItem(
+                    "Subtitle",
+                    ImageVector.vectorResource(R.drawable.ic_lucide_captions),
+                    Modifier.weight(1f),
+                ) { showAddSubtitle = true }
+                DetailActionItem("Fix Metadata", Icons.Outlined.AutoFixHigh, Modifier.weight(1f)) {
+                    fixMode = FixMode.FIX_TITLE
+                }
+                DetailActionItem("Add Stream", Icons.Outlined.AddLink, Modifier.weight(1f)) {
+                    showAddStream = true
+                }
+                DetailActionItem("Move to", Icons.Outlined.SwapHoriz, Modifier.weight(1f)) {
+                    showMoveSheet = true
+                }
+            }
 
             // Thin gray divider above the season list (moon's 2026-11-06):
             // 1dp, no extra spacing — it rides the column's normal gaps.
@@ -1672,5 +1647,32 @@ private fun mimeForFile(fileName: String): String {
         "flv" -> "video/x-flv"
         "wmv" -> "video/x-ms-wmv"
         else -> "video/*"
+    }
+}
+
+
+@Composable
+private fun DetailActionItem(
+    label: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Icon(icon, contentDescription = label, tint = MsColors.Accent, modifier = Modifier.size(22.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MsColors.TextSecondary,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }

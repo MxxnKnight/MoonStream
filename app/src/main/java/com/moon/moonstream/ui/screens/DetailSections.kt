@@ -278,11 +278,17 @@ fun SeriesSeasons(
     var seasonSheetFor by remember { mutableStateOf<Int?>(null) }
 
     if (seasons.isNotEmpty()) {
+        // Season segmented bar (ChatGPT mockup pick, moon 2026-12-16):
+        // one dark pill container, selected season filled accent.
+        // Hold still opens the season sheet.
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(999.dp))
+                .background(MsColors.Surface)
+                .padding(4.dp)
                 .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             seasons.forEachIndexed { i, s ->
                 val selected = i == seasonIdx.coerceIn(seasons.indices)
@@ -1406,7 +1412,7 @@ private fun SeasonPill(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) MsColors.Accent else Color(0xFF1B1F27))
+            .background(if (selected) MsColors.Accent else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
@@ -1416,7 +1422,7 @@ private fun SeasonPill(
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             fontSize = 13.sp,
-            color = if (selected) Color.White else MsColors.Accent,
+            color = if (selected) Color.White else MsColors.TextSecondary,
             maxLines = 1,
         )
     }
