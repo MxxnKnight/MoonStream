@@ -221,6 +221,29 @@ data class SubtitleFileEntity(
     val editDate: Long = 0,
 )
 
+/**
+ * Light Library-grid record (optimization 10, 2026-12-16): only the fields
+ * the grid, search, filters and sort need. Full MediaItemEntity (overview,
+ * backdrop, provider ids, genres text) loads only on Detail open, so the
+ * always-warm LibraryCache holds far less RAM on a large library.
+ * isAdultTitle is computed in SQL from the stored flag / erotic genres.
+ */
+data class LibraryGridItem(
+    val id: Long,
+    val title: String,
+    val titleLower: String,
+    val year: String?,
+    val type: String,
+    val imdbId: String?,
+    val posterUrl: String?,
+    val totalSize: Long,
+    val episodeCount: Int,
+    val fileCount: Int,
+    val isCustom: Boolean,
+    val originalLanguage: String?,
+    val isAdultTitle: Boolean,
+)
+
 /** Distinct season count for one library entry, for poster badges. */
 data class SeasonCount(
     val mediaId: Long,

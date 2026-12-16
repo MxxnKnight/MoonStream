@@ -86,8 +86,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.moon.moonstream.index.db.MediaItemEntity
-import com.moon.moonstream.index.db.isAdultTitle
+import com.moon.moonstream.index.db.LibraryGridItem
 import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.ui.components.BareIconButton
 import com.moon.moonstream.ui.components.LimePillButton
@@ -120,8 +119,11 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
     val allItems by com.moon.moonstream.index.db.LibraryCache.items(context).collectAsState()
     val seasonCountRows by db.mediaDao().observeSeasonCounts()
         .collectAsState(initial = emptyList())
-    val seasonCounts = remember(seasonCountRows) {
-        seasonCountRows.associate { it.mediaId to it.seasons }
+    var seasonCounts by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
+    LaunchedEffect(seasonCountRows) {
+        seasonCounts = withContext(Dispatchers.Default) {
+            seasonCountRows.associate { it.mediaId to it.seasons }
+        }
     }
 
     var query by remember { mutableStateOf("") }
@@ -218,53 +220,70 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
         origIds = orig
     }
 
-    // remember(...): filtering/sorting the whole library used to re-run on EVERY
-    // recomposition (scrolling, animations). Now only when an input changes.
-    val filtered = remember(
-        allItems, segment, query, qualityIds, subFilter, subIds, subLangIds,
-        audioLangIds, dubFilter, dubIds, origIds, contentFilter, sort,
-    ) { allItems.filter { t ->
-        // Hide is gone (moon's 2026-11-14): the HIDDEN tab is now CUSTOM.
-        val matchesSegment = when (segment) {
-            0 -> true
-            1 -> t.type == "movie"
-            2 -> t.type == "series"
-            3 -> t.type == "anime"
-            4 -> t.isCustom
-            else -> true
+    // Optimization 2 (2026-12-16): search/filter/sort runs off the main
+    // thread on Dispatchers.Default, with typing debounced 120ms and
+    // precomputed lowercase titles from the grid projection. Previous
+    // results stay on screen while the next set computes (no flicker).
+    var debouncedQuery by remember { mutableStateOf("") }
+    LaunchedEffect(query) {
+        if (query.isNotBlank()) kotlinx.coroutines.delay(120)
+        debouncedQuery = query
+    }
+    var filtered by remember { mutableStateOf<List<LibraryGridItem>>(emptyList()) }
+    var filterReady by remember { mutableStateOf(false) }
+    LaunchedEffect(
+        allItems, segment, debouncedQuery, qualityIds, subFilter, subIds,
+        subLangIds, audioLangIds, dubFilter, dubIds, origIds, contentFilter, sort,
+    ) {
+        val queryLower = debouncedQuery.trim().lowercase()
+        filtered = withContext(Dispatchers.Default) {
+            allItems.filter { t ->
+                val matchesSegment = when (segment) {
+                    0 -> true
+                    1 -> t.type == "movie"
+                    2 -> t.type == "series"
+                    3 -> t.type == "anime"
+                    4 -> t.isCustom
+                    else -> true
+                }
+                val matchesQuery = queryLower.isBlank() || t.titleLower.contains(queryLower)
+                val matchesQuality = qualityIds?.contains(t.id) ?: true
+                val matchesSubs = when (subFilter) {
+                    "Has subtitles" -> subIds?.contains(t.id) == true
+                    "No subtitles" -> subIds?.contains(t.id) != true
+                    else -> true
+                }
+                val matchesSubLang = subLangIds?.contains(t.id) ?: true
+                val matchesAudioLang = audioLangIds?.contains(t.id) ?: true
+                val matchesDub = when (dubFilter) {
+                    "Dubbed" -> dubIds?.contains(t.id) == true
+                    "Original audio" -> origIds?.contains(t.id) == true
+                    else -> true
+                }
+                val matchesContent = when (contentFilter) {
+                    "18+ only" -> t.isAdultTitle
+                    "Hide 18+" -> !t.isAdultTitle
+                    else -> true
+                }
+                matchesSegment && matchesQuery && matchesQuality && matchesSubs &&
+                    matchesSubLang && matchesAudioLang && matchesDub && matchesContent
+            }.let { list ->
+                when (sort) {
+                    "Title A–Z" -> list.sortedBy { it.titleLower }
+                    "Year" -> list.sortedByDescending { it.year ?: "" }
+                    "Size" -> list.sortedByDescending { it.totalSize }
+                    else -> list.sortedByDescending { it.id }
+                }
+            }
         }
-        val matchesQuery = query.isBlank() || t.title.contains(query, ignoreCase = true)
-        val matchesQuality = qualityIds?.contains(t.id) ?: true
-        val matchesSubs = when (subFilter) {
-            "Has subtitles" -> subIds?.contains(t.id) == true
-            "No subtitles" -> subIds?.contains(t.id) != true
-            else -> true
-        }
-        val matchesSubLang = subLangIds?.contains(t.id) ?: true
-        val matchesAudioLang = audioLangIds?.contains(t.id) ?: true
-        val matchesDub = when (dubFilter) {
-            "Dubbed" -> dubIds?.contains(t.id) == true
-            "Original audio" -> origIds?.contains(t.id) == true
-            else -> true
-        }
-        val matchesContent = when (contentFilter) {
-            "18+ only" -> t.isAdultTitle()
-            "Hide 18+" -> !t.isAdultTitle()
-            else -> true
-        }
-        matchesSegment && matchesQuery && matchesQuality && matchesSubs && matchesSubLang &&
-            matchesAudioLang && matchesDub && matchesContent
-    }.let { list ->
-        when (sort) {
-            "Title A–Z" -> list.sortedBy { it.title.lowercase() }
-            "Year" -> list.sortedByDescending { it.year ?: "" }
-            "Size" -> list.sortedByDescending { it.totalSize }
-            else -> list.sortedByDescending { it.id } // Recently added = entry creation order; watching/metadata refresh must not bump it
-        }
-    } }
+        filterReady = true
+    }
     // Low-end pass (moon's 2026-11-09): this sum walked every entry on every
     // recomposition (it sits in a header that also moves while scrolling).
-    val totalStreams = remember(allItems) { allItems.sumOf { it.fileCount } }
+    var totalStreams by remember { mutableStateOf(0) }
+    LaunchedEffect(allItems) {
+        totalStreams = withContext(Dispatchers.Default) { allItems.sumOf { it.fileCount } }
+    }
     // Count-up animation (moon's 2026-11-09: he missed the files-count
     // animation). The titles + streams numbers animate from the old value
     // to the new one instead of snapping — so when the library loads they
@@ -508,7 +527,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                 label = "librarySegment",
                 modifier = Modifier.weight(1f),
             ) { seg ->
-                if (filtered.isEmpty()) {
+                if (filtered.isEmpty() && filterReady) {
                     // Plain-words empty states — never a fake grid.
                     Box(
                         modifier = Modifier.fillMaxSize(),
@@ -686,7 +705,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PosterCell(
-    item: MediaItemEntity,
+    item: LibraryGridItem,
     seasonCount: Int = 0,
     selectMode: Boolean,
     isSelected: Boolean,

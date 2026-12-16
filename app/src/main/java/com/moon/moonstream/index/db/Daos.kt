@@ -11,6 +11,25 @@ interface MediaDao {
     @Query("SELECT * FROM media_items ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<MediaItemEntity>>
 
+    /** Light grid projection for LibraryCache (optimization 10). */
+    @Query(
+        """SELECT id, title, lower(title) AS titleLower, year, type, imdbId,
+                  posterUrl, totalSize, episodeCount, fileCount, isCustom,
+                  originalLanguage,
+                  CASE WHEN isAdult = 1
+                        OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
+                           LIKE '%,erotic,%'
+                        OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
+                           LIKE '%,erotica,%'
+                        OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
+                           LIKE '%,hentai,%'
+                        OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
+                           LIKE '%,adult,%'
+                       THEN 1 ELSE 0 END AS isAdultTitle
+           FROM media_items ORDER BY id DESC""",
+    )
+    fun observeGridItems(): Flow<List<LibraryGridItem>>
+
     /** Distinct seasons present per entry, for Library poster badges. */
     @Query(
         """SELECT mediaId, COUNT(DISTINCT season) AS seasons
