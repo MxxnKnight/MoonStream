@@ -252,6 +252,8 @@ fun SeriesSeasons(
     onMarkSeasonWatched: ((Int) -> Unit)? = null,
     /** Mark episodes before the currently-watching one (moon's 2026-12-16). */
     onMarkBeforeEpisode: ((Int, Int) -> Unit)? = null,
+    onMarkEpisodeWatched: ((Int, Int?) -> Unit)? = null,
+    onMarkEpisodeUnwatched: ((Int, Int?) -> Unit)? = null,
 ) {
     // Background precompute for this opened title only. Previous data
     // stays on screen while a refresh computes, so no flicker.
@@ -391,6 +393,11 @@ fun SeriesSeasons(
             precomputedProgress = epData.progressFraction,
             precomputedTotalBytes = epData.totalBytes,
             onSetEpisode = onSetEpisode,
+            onMarkWatched = { onMarkEpisodeWatched?.invoke(season, epData.episode) },
+            onMarkBefore = {
+                epData.episode?.let { ep -> onMarkBeforeEpisode?.invoke(season, ep) }
+            },
+            onMarkUnwatched = { onMarkEpisodeUnwatched?.invoke(season, epData.episode) },
         )
     }
 }
@@ -455,6 +462,7 @@ private fun MissingEpisodeCard(episode: Int) {
 
 /** Episode card: number badge, expandable file rows + its subtitles. */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 private fun EpisodeCard(
     season: Int,
     episode: Int?,
@@ -473,8 +481,12 @@ private fun EpisodeCard(
     precomputedProgress: Float? = null,
     precomputedTotalBytes: Long = 0L,
     onSetEpisode: ((StreamFileEntity) -> Unit)? = null,
+    onMarkWatched: (() -> Unit)? = null,
+    onMarkBefore: (() -> Unit)? = null,
+    onMarkUnwatched: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var sheetOpen by remember { mutableStateOf(false) }
     // Watched/progress precomputed in computeSeriesData (optimization 6).
     val watched = precomputedWatched
     val progressFraction = precomputedProgress
@@ -488,11 +500,14 @@ private fun EpisodeCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // No ripple on tap (moon's request 2026-11-01) — still expands.
-                    .clickable(
+                    // No ripple on tap (moon's request 2026-11-01) — still
+                    // expands. Hold opens the episode sheet (2026-12-16).
+                    .combinedClickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
-                    ) { expanded = !expanded },
+                        onClick = { expanded = !expanded },
+                        onLongClick = { sheetOpen = true },
+                    ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Thumbnail removed (moon's request) — just the episode name.
@@ -558,6 +573,60 @@ private fun EpisodeCard(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) "Collapse" else "Expand",
                     tint = MsColors.TextSecondary,
+                )
+            }
+
+            if (sheetOpen) {
+                IosActionSheet(
+                    onDismiss = { sheetOpen = false },
+                    title = if (episode != null) {
+                        if (season == 0) "Episode $episode" else "Season $season · Episode $episode"
+                    } else {
+                        "Files"
+                    },
+                    buttons = buildList {
+                        add(
+                            IosSheetButton(
+                                label = "Play episode",
+                                onClick = {
+                                    sheetOpen = false
+                                    files.firstOrNull()?.let { onPlay(it) }
+                                },
+                            ),
+                        )
+                        if (!watched) {
+                            add(
+                                IosSheetButton(
+                                    label = "Mark episode as watched",
+                                    onClick = {
+                                        sheetOpen = false
+                                        onMarkWatched?.invoke()
+                                    },
+                                ),
+                            )
+                        } else {
+                            add(
+                                IosSheetButton(
+                                    label = "Mark as unwatched",
+                                    onClick = {
+                                        sheetOpen = false
+                                        onMarkUnwatched?.invoke()
+                                    },
+                                ),
+                            )
+                        }
+                        if (episode != null && episode > 1 && season != 0) {
+                            add(
+                                IosSheetButton(
+                                    label = "Mark episodes before this as watched",
+                                    onClick = {
+                                        sheetOpen = false
+                                        onMarkBefore?.invoke()
+                                    },
+                                ),
+                            )
+                        }
+                    },
                 )
             }
 

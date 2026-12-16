@@ -662,6 +662,10 @@ interface WatchProgressDao {
     @Query("UPDATE watch_progress SET finishedAt = :finishedAt WHERE streamFileId = :streamFileId")
     suspend fun markFinished(streamFileId: Long, finishedAt: Long): Int
 
+    /** Undo watched: clear finish + resume (episode hold sheet). */
+    @Query("UPDATE watch_progress SET finishedAt = NULL, positionMs = 0 WHERE streamFileId = :streamFileId")
+    suspend fun markUnwatched(streamFileId: Long): Int
+
     /**
      * "This file is being opened" — refresh the row's metadata but KEEP the
      * saved position (resume fix 2026-11-09).

@@ -1137,6 +1137,30 @@ fun DetailScreen(
                     watchedAt = watchedAt,
                     watchList = watchList,
                     onSetEpisode = { setEpisodeFile = it },
+                    onMarkEpisodeWatched = { season, episode ->
+                        markFilesWatched(
+                            files.filter {
+                                (it.season ?: 0) == season && it.episode == episode
+                            },
+                            "Episode marked as watched",
+                        )
+                    },
+                    onMarkEpisodeUnwatched = { season, episode ->
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                files.filter {
+                                    (it.season ?: 0) == season && it.episode == episode
+                                }.forEach { f ->
+                                    db.watchProgressDao().markUnwatched(f.id)
+                                }
+                                withContext(Dispatchers.Main) {
+                                    MsToast.show("Marked as unwatched")
+                                }
+                            } catch (e: Exception) {
+                                AppLog.e("DETAIL", "markUnwatched FAILED: ${e.message}")
+                            }
+                        }
+                    },
                     onMarkBeforeEpisode = { season, episode ->
                         markFilesWatched(
                             files.filter {
