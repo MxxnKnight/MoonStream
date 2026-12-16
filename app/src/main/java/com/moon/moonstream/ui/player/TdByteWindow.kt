@@ -10,6 +10,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.io.RandomAccessFile
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -73,7 +74,7 @@ internal class TdByteWindow(
      * round-trip instead of one chunk at a time. Must be called while
      * holding [mutex].
      */
-    private suspend fun downloadRange(fromIndex: Long, count: Int) {
+    private suspend fun downloadRange(fromIndex: Long, count: Int, urgent: Boolean = true) {
         if (closed) return
         val last = LowStorageWindow.chunkCount(fileSize)
         val endExclusive = minOf(fromIndex + count, last)
@@ -118,35 +119,69 @@ internal class TdByteWindow(
             registerBytes()
             bytes.copyInto(buf, got)
             got += bytes.size
-        }
-
-        // Split the range into per-chunk files. A chunk already on disk is
-        // left alone (its bytes are in buf but need no rewrite).
-        var off = 0
-        for (idx in first until endExclusive) {
-            if (closed) return
-            val len = LowStorageWindow.chunkLength(idx, fileSize).toInt()
-            if (!have(idx)) {
-                val target = chunkFile(idx)
-                val partial = File(dir, "chunk_${idx}.part")
-                partial.delete()
-                partial.writeBytes(buf.copyOfRange(off, off + len))
-                if (!partial.renameTo(target)) {
-                    target.delete()
-                    if (!partial.renameTo(target)) {
-                        partial.copyTo(target, overwrite = true)
-                        partial.delete()
-                    }
-                }
+            // Seek priority (optimization 8): a blocked reader (play/seek
+            // chunk) preempts background prefetch between requests. Store
+            // the complete chunks already fetched, then yield the mutex
+            // so the urgent chunk goes next instead of waiting for the
+            // whole prefetch batch.
+            if (!urgent && readerWaiting && got < want) {
+                storeDownloaded(first, endExclusive, buf, got)
+                recordThroughput(got, startedAt)
+                AppLog.d(
+                    "TDLOCAL",
+                    "prefetch yielded to reader at chunk $first " +
+                        "(${got / 1024} KB stored first)",
+                )
+                return
             }
-            off += len
         }
+        recordThroughput(got, startedAt)
+
+        storeDownloaded(first, endExclusive, buf, got)
         AppLog.d(
             "TDLOCAL",
             "chunks $first..${endExclusive - 1} stored: " +
                 "${want / 1024} KB in ${SystemClock.elapsedRealtime() - startedAt} ms " +
                 "($requests request${if (requests == 1) "" else "s"})",
         )
+    }
+
+    /** Split downloaded bytes into per-chunk files. Only complete chunks
+     *  within [got] bytes are stored; a partial tail chunk is dropped
+     *  (it will be re-fetched whole). Updates the in-memory chunk set. */
+    private fun storeDownloaded(first: Long, endExclusive: Long, buf: ByteArray, got: Int) {
+        var off = 0
+        for (idx in first until endExclusive) {
+            if (closed) return
+            val len = LowStorageWindow.chunkLength(idx, fileSize).toInt()
+            if (off + len > got) break
+            if (!downloadedChunks.contains(idx)) {
+                val target = chunkFile(idx)
+                if (!(target.exists() && target.length() == len.toLong())) {
+                    val partial = File(dir, "chunk_${idx}.part")
+                    partial.delete()
+                    partial.writeBytes(buf.copyOfRange(off, off + len))
+                    if (!partial.renameTo(target)) {
+                        target.delete()
+                        if (!partial.renameTo(target)) {
+                            partial.copyTo(target, overwrite = true)
+                            partial.delete()
+                        }
+                    }
+                }
+                downloadedChunks.add(idx)
+            }
+            off += len
+        }
+    }
+
+    private fun recordThroughput(bytes: Int, startedAtMs: Long) {
+        if (bytes <= 0) return
+        val elapsedS = (SystemClock.elapsedRealtime() - startedAtMs) / 1000.0
+        if (elapsedS <= 0.0) return
+        val sample = bytes / (1024.0 * 1024.0) / elapsedS
+        throughputMbS = if (throughputMbS <= 0.0) sample
+        else throughputMbS * 0.5 + sample * 0.5
     }
 
     /** Chunk index the last eviction/prefetch pass ran for. */
@@ -183,6 +218,37 @@ internal class TdByteWindow(
     @Volatile
     private var readerWaiting = false
 
+    /** Optimization 8 (2026-12-16): measured Telegram throughput (MB/s,
+     *  EMA) drives batch size. Caps unchanged: max 8 MB per batch,
+     *  max 32 MB prefetch ahead, 200 MB window. Slow links get small
+     *  batches so the first frame/seek chunk lands sooner; fast links
+     *  keep the full 8 MB bulk request. */
+    @Volatile
+    private var throughputMbS = 0.0
+
+    private fun adaptiveBatchChunks(): Int = when {
+        throughputMbS <= 0.0 -> 4
+        throughputMbS < 0.75 -> 2
+        throughputMbS < 2.0 -> 4
+        else -> PREFETCH_BATCH_CHUNKS
+    }
+
+    /** In-memory set of downloaded chunk indexes (optimization 8):
+     *  buffer-band and have() checks no longer stat chunk files on disk
+     *  every poll. Seeded once from the folder (warm-up chunks), then
+     *  maintained on store/evict. */
+    private val downloadedChunks: MutableSet<Long> =
+        ConcurrentHashMap.newKeySet<Long>().apply {
+            dir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("chunk_") && f.name.endsWith(".bin")) {
+                    f.name.removePrefix("chunk_").removeSuffix(".bin")
+                        .toLongOrNull()
+                        ?.takeIf { f.length() == LowStorageWindow.chunkLength(it, fileSize) }
+                        ?.let { add(it) }
+                }
+            }
+        }
+
     /** Consecutive empty replies (only touched while holding [mutex]). */
     private var emptyRun = 0
 
@@ -204,8 +270,11 @@ internal class TdByteWindow(
     private fun have(index: Long): Boolean {
         val want = LowStorageWindow.chunkLength(index, fileSize)
         if (want <= 0L) return false
+        if (downloadedChunks.contains(index)) return true
         val f = chunkFile(index)
-        return f.exists() && f.length() == want
+        val ok = f.exists() && f.length() == want
+        if (ok) downloadedChunks.add(index)
+        return ok
     }
 
     /**
@@ -272,7 +341,7 @@ internal class TdByteWindow(
                         // batches on this same mutex. The following
                         // chunks land on disk with the first, so
                         // playback starts after a single round-trip.
-                        if (!have(index)) downloadRange(index, PREFETCH_BATCH_CHUNKS)
+                        if (!have(index)) downloadRange(index, adaptiveBatchChunks())
                     }
                 }
             }
@@ -390,7 +459,7 @@ internal class TdByteWindow(
                 if (closed) return@launch
                 val first = todo[i]
                 var n = 1
-                while (i + n < todo.size && n < PREFETCH_BATCH_CHUNKS && todo[i + n] == first + n) n++
+                while (i + n < todo.size && n < adaptiveBatchChunks() && todo[i + n] == first + n) n++
                 try {
                     // Yield to a blocked reader — but not forever. An
                     // unbounded yield starves the prefetch when the buffer
@@ -406,7 +475,7 @@ internal class TdByteWindow(
                         waitedMs += 50L
                     }
                     mutex.withLock {
-                        if (!closed) downloadRange(first, n)
+                        if (!closed) downloadRange(first, n, urgent = false)
                     }
                 } catch (e: Exception) {
                     // Prefetch is an optimisation — playback still works, and
@@ -429,28 +498,15 @@ internal class TdByteWindow(
     fun downloadedAheadBytes(fromByte: Long): Long {
         var idx = LowStorageWindow.chunkIndex(fromByte.coerceAtLeast(0L))
         val last = LowStorageWindow.chunkCount(fileSize)
-        // Skip the evicted region at the playhead: ExoPlayer reads ~50s
-        // ahead to fill its RAM buffer, and advance() evicts everything
-        // more than 10 MB behind the READ position — so the playhead chunk
-        // itself is usually already deleted (its bytes are in RAM). A
-        // missing chunk at the start must not end the run, or the seekbar
-        // band reads as zero exactly when the buffer is healthy (moon's
-        // 0.15.152 report: "better! but still no buffer line").
-        while (idx < last) {
-            val f = chunkFile(idx)
-            if (f.exists() && f.length() > 0L) break
-            idx++
-        }
+        // Skip the evicted region at the playhead (see history: ExoPlayer
+        // reads ahead into RAM and advance() evicts behind the read
+        // position, so the playhead chunk itself is usually deleted).
+        // In-memory set check — no disk stats on the seekbar poll.
+        while (idx < last && !downloadedChunks.contains(idx)) idx++
         if (idx >= last) {
-            // Nothing downloaded at or after the playhead — no band.
             return fromByte.coerceAtLeast(0L).coerceAtMost(fileSize)
         }
-        // Measure the contiguous run from the first available chunk.
-        while (idx < last) {
-            val f = chunkFile(idx)
-            if (!f.exists() || f.length() <= 0L) break
-            idx++
-        }
+        while (idx < last && downloadedChunks.contains(idx)) idx++
         return minOf(LowStorageWindow.chunkStart(idx), fileSize)
     }
 
@@ -466,7 +522,10 @@ internal class TdByteWindow(
                 val idx = f.name.removePrefix("chunk_").substringBefore('.').toLongOrNull()
                 if (idx != null && idx < keepFrom && idx != openIndex) {
                     freed += f.length()
-                    if (f.delete()) removed++
+                    if (f.delete()) {
+                        removed++
+                        downloadedChunks.remove(idx)
+                    }
                 }
             }
             val held = dir.listFiles()?.filter { it.name.startsWith("chunk_") } ?: return
@@ -479,7 +538,10 @@ internal class TdByteWindow(
                     if (idx != openIndex && idx != current) {
                         val f = chunkFile(idx)
                         freed += f.length()
-                        if (f.delete()) removed++
+                        if (f.delete()) {
+                            removed++
+                            downloadedChunks.remove(idx)
+                        }
                     }
                 }
                 heldBytes -= freed
