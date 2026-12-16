@@ -138,27 +138,6 @@ fun ServerScreen(
 ) {
     val context = LocalContext.current
     val on = AppUiState.serverOn
-    // Uptime comes from ServerTelemetry's start timestamp — surviving navigation,
-    // unlike the old remember counter that reset every time the screen recomposed.
-    // Tick once a second just to redraw the label.
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(on) {
-        while (true) {
-            delay(1000)
-            tick++
-        }
-    }
-    // Uptime ticks every second while the server is on (moon's bug
-    // 2026-11-01: uptime stayed 0:00 until leaving and returning to
-    // the screen, because uptimeSecs() was read once, not as state).
-    var uptimeSecs by remember(on) { mutableIntStateOf(if (on) ServerTelemetry.uptimeSecs() else 0) }
-    LaunchedEffect(on) {
-        if (!on) return@LaunchedEffect
-        while (true) {
-            delay(1000)
-            uptimeSecs = ServerTelemetry.uptimeSecs()
-        }
-    }
     // Android 13+ needs the notification permission at runtime; without it the
     // foreground service runs but its notification (with the Stop button) is
     // silently hidden. Ask the moment the user turns the server on.
@@ -210,7 +189,7 @@ fun ServerScreen(
             MsSectionEyebrow(if (on) "RUNNING" else "IDLE")
         }
 
-        ServerCard(on = on, uptimeSecs = uptimeSecs, onToggle = onToggle)
+        ServerCard(on = on, onToggle = onToggle)
 
         // Library + Recently Added: always visible, like NoxMedia —
         // they don't need the server running. No "LIBRARY" eyebrow above
@@ -321,7 +300,21 @@ private fun Modifier.softWipeInverse(revealX: Float, featherPx: Float, widthPx: 
     }
 
 @Composable
-private fun ServerCard(on: Boolean, uptimeSecs: Int, onToggle: () -> Unit) {
+private fun ServerCard(on: Boolean, onToggle: () -> Unit) {
+    // Optimization 4 (2026-12-16): one uptime tick loop, owned by this
+    // card and running only while the server is on. The old screen had
+    // two 1s loops, one ticking even when off, recomposing the screen.
+    var uptimeSecs by remember(on) {
+        mutableIntStateOf(if (on) ServerTelemetry.uptimeSecs() else 0)
+    }
+    LaunchedEffect(on) {
+        if (!on) return@LaunchedEffect
+        while (true) {
+            delay(1000)
+            val next = ServerTelemetry.uptimeSecs()
+            if (next != uptimeSecs) uptimeSecs = next
+        }
+    }
     val sheen = rememberInfiniteTransition(label = "goldSheen")
     val sheenX by sheen.animateFloat(
         initialValue = 0f, targetValue = 1f,
