@@ -13,7 +13,9 @@ import com.moon.moonstream.ui.player.PlayerUrls
 import com.moon.moonstream.ui.player.StreamWarmer
 import com.moon.moonstream.util.AppLog
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
@@ -1021,7 +1023,7 @@ fun DetailScreen(
             // white 3-dot; tapping 3-dot collapses to wide Play +
             // horizontal dots, tapping again expands. Active icons
             // turn white with a black glyph.
-            var playExpanded by remember { mutableStateOf(true) }
+            var playExpanded by remember { mutableStateOf(false) }
             val watchedAll = files.isNotEmpty() && files.all { f ->
                 watchList.any { it.streamFileId == f.id && it.finishedAt != null }
             }
@@ -1051,11 +1053,17 @@ fun DetailScreen(
                 LimePillButton(
                     text = playLabel,
                     onClick = { playContinue() },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).height(52.dp),
                     fontSize = 16,
+                    cornerRadius = 999,
                     icon = ImageVector.vectorResource(R.drawable.ic_lucide_circle_play),
                 )
-                if (playExpanded) {
+                AnimatedVisibility(
+                    visible = playExpanded,
+                    enter = expandHorizontally() + fadeIn(),
+                    exit = shrinkHorizontally() + fadeOut(),
+                ) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         modifier = Modifier
                             .size(52.dp)
@@ -1112,6 +1120,7 @@ fun DetailScreen(
                             modifier = Modifier.size(24.dp),
                         )
                     }
+                  }
                 }
                 Box(
                     modifier = Modifier
@@ -1132,9 +1141,9 @@ fun DetailScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(26.dp))
                     .background(MsColors.Surface)
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 12.dp, horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 DetailActionItem("Merge", Icons.Outlined.CallMerge, Modifier.weight(1f)) {
@@ -1726,7 +1735,7 @@ private fun DetailActionItem(
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = 10.sp,
+            fontSize = 9.sp,
             color = MsColors.TextSecondary,
             maxLines = 1,
             softWrap = false,

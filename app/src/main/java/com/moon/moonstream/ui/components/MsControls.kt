@@ -146,6 +146,7 @@ fun LimePillButton(
     fontSize: Int = 17,
     /** Optional leading glyph (moon's 2026-11-09 icon pass). */
     icon: ImageVector? = null,
+    cornerRadius: Int = 14,
 ) {
     Button(
         onClick = onClick,
@@ -157,7 +158,7 @@ fun LimePillButton(
             disabledContainerColor = Color(0xFF38383A),
             disabledContentColor = MsColors.TextSecondary,
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(cornerRadius.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
     ) {
         PillLabel(text = text, fontSize = fontSize, icon = icon, bold = true)
