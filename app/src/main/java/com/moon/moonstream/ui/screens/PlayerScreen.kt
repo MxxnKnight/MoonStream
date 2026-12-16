@@ -5398,8 +5398,8 @@ private fun MoonSeekBar(
         1, 3 -> Color.White
         else -> MsColors.Accent
     }
-    val bufferColor = Color.White.copy(alpha = if (style == 1) 0.45f else 0.62f)
-    val trackColor = Color.White.copy(alpha = if (style == 1) 0.28f else 0.20f)
+    val bufferColor = Color.White.copy(alpha = if (style == 1) 0.65f else 0.85f)
+    val trackColor = Color.White.copy(alpha = if (style == 1) 0.22f else 0.15f)
     val barShape = if (style == 2) RoundedCornerShape(2.dp) else RoundedCornerShape(50)
     BoxWithConstraints(
         modifier = modifier
