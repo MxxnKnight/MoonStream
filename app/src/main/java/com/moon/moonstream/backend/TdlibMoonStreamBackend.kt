@@ -415,10 +415,14 @@ class TdlibMoonStreamBackend(
      * file here, this can delete it, and nothing else is touched.
      */
     @Volatile private var chatsLoaded = false
+    private val chatsLoadMutex = kotlinx.coroutines.sync.Mutex()
 
     private suspend fun loadAllChatsOnce() {
         if (chatsLoaded) return
-        chatsLoaded = true
+        chatsLoadMutex.lock()
+        try {
+            if (chatsLoaded) return
+            chatsLoaded = true
         for (list in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
             var guard = 0
             while (guard++ < 50) {
@@ -426,7 +430,18 @@ class TdlibMoonStreamBackend(
                 if (res.isFailure) break
             }
         }
-        AppLog.i("TDSTREAM", "chat lists loaded for message lookup")
+            AppLog.i("TDSTREAM", "chat lists loaded for message lookup")
+        } finally {
+            chatsLoadMutex.unlock()
+        }
+    }
+
+    /** Loads the chat list if this chat is unknown yet. */
+    private suspend fun ensureChatLoaded(channelId: Long) {
+        if (telegramManager.send(TdApi.GetChat(channelId)).isFailure) {
+            loadAllChatsOnce()
+            telegramManager.send(TdApi.GetChat(channelId))
+        }
     }
 
     private suspend fun lookupFileId(channelId: Long, messageId: Long): Result<Int> {
@@ -435,14 +450,11 @@ class TdlibMoonStreamBackend(
         // TDLib's chat list yet, so GetMessage failed with
         // "Chat not found" and chunk 0 never downloaded.
         // TMPlayer loads chats on open; we must too.
-        if (telegramManager.send(TdApi.GetChat(channelId)).isFailure) {
-            // GetChat alone cannot fetch an unknown chat; the
-            // chat list must be loaded from the server first
-            // (moon 2026-12-17: every video Chat not found
-            // after the wipe, GetChat did not fix it).
-            loadAllChatsOnce()
-            telegramManager.send(TdApi.GetChat(channelId))
-        }
+        // GetChat alone cannot fetch an unknown chat; the
+        // chat list must be loaded from the server first
+        // (moon 2026-12-17: every video Chat not found
+        // after the wipe, GetChat did not fix it).
+        ensureChatLoaded(channelId)
         return telegramManager.send(TdApi.GetMessage(channelId, messageId)).map { msg ->
             when (val c = msg.content) {
                 is TdApi.MessageDocument -> c.document.document?.id ?: 0
@@ -509,13 +521,13 @@ class TdlibMoonStreamBackend(
      */
     override suspend fun messageExists(channelId: Long, messageId: Long): Boolean? {
         return try {
+            ensureChatLoaded(channelId)
             val res = telegramManager.send(TdApi.GetMessage(channelId, messageId))
             if (res.isSuccess) return true
             val text = res.exceptionOrNull()?.message?.lowercase().orEmpty()
             when {
                 text.contains("not found") ||
                     text.contains("message_id_invalid") ||
-                    text.contains("chat not found") ||
                     text.contains("channel_invalid") -> false
                 else -> null
             }
