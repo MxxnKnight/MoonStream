@@ -223,6 +223,7 @@ fun DetailScreen(
     var fixFile by remember { mutableStateOf<StreamFileEntity?>(null) }
     // Subtitle delete (moon 2026-12-17): popup like file delete —
     // move to unmatched (unlinked pool), delete, or cancel.
+    var subToDelete by remember { mutableStateOf<SubtitleFileEntity?>(null) }
     subToDelete?.let { sub ->
         IosDialog(
             onDismiss = { subToDelete = null },
@@ -279,7 +280,6 @@ fun DetailScreen(
     // "Move to" sheet + file-delete dialog (moon's 2026-11-15).
     var showMoveSheet by remember { mutableStateOf(false) }
     var fileToDelete by remember { mutableStateOf<StreamFileEntity?>(null) }
-    var subToDelete by remember { mutableStateOf<SubtitleFileEntity?>(null) }
     // Instant play (moon's 2026-11-19): file ids already warmed this
     // Detail open, so a files re-emission never re-warms the same file.
     // Plain set, not state — nothing on screen reads it.

@@ -71,6 +71,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1650,7 +1652,7 @@ fun IosContextMenu(
     ) {
         androidx.compose.foundation.layout.Box(
             modifier = menuSizing
-                .androidx.compose.ui.graphics.graphicsLayer {
+                .graphicsLayer {
                     val t = anim.value
                     alpha = t
                     scaleX = 0.85f + 0.15f * t
@@ -1797,7 +1799,7 @@ fun IosBottomSheet(
                     }
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(Color(0xFF1B1F27))
-                    .androidx.compose.foundation.layout.imePadding()
+                    .imePadding()
                     .navigationBarsPadding(),
             ) {
                 // Grabber strip: drag down follows the finger, past
