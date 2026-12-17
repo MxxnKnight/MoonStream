@@ -38,6 +38,7 @@ import com.moon.moonstream.R
 import com.moon.moonstream.tdlib.AuthState
 import com.moon.moonstream.tdlib.TelegramManager
 import com.moon.moonstream.ui.components.IosSpinner
+import com.moon.moonstream.ui.state.AppUiState
 import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsTextField
 import com.moon.moonstream.ui.theme.MsColors
