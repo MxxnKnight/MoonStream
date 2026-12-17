@@ -2085,6 +2085,11 @@ fun PlayerScreen(
                 // seek path at once — seekbar, ±10s buttons, double-tap.
                 // Only real seeks, and only past 10s (same rule as the
                 // 5s loop); the close handler still does the final save.
+                AppLog.i(
+                    "PLAYER",
+                    "position jump ${oldPosition.positionMs}ms -> " +
+                        "${newPosition.positionMs}ms reason=$reason",
+                )
                 if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                     val pos = player.currentPosition.coerceAtLeast(0L)
                     val dur = player.duration.coerceAtLeast(0L)
