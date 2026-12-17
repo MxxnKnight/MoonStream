@@ -1091,7 +1091,24 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                     Color.Black.copy(alpha = 0.80f)
                                                 }
                                             )
-                                        else -> Modifier.hazeEffect(hazeState) {
+                                        // Dark base under the blur
+                                        // (moon 2026-12-17 video): after
+                                        // a screen switch Haze needs a
+                                        // moment to capture the new
+                                        // screen; without this the pill
+                                        // showed clear glass for seconds
+                                        // before the frost appeared.
+                                        else -> Modifier
+                                            .background(
+                                                if (AppUiState.pillStyle == 5) {
+                                                    Color.White.copy(alpha = 0.14f)
+                                                } else {
+                                                    Color.Black.copy(
+                                                        alpha = (AppUiState.pillDarkness / 100f) * 0.72f,
+                                                    )
+                                                },
+                                            )
+                                            .hazeEffect(hazeState) {
                                             style = if (AppUiState.pillStyle == 5) {
                                                 HazeStyle(
                                                     backgroundColor = Color.White.copy(alpha = 0.12f),
