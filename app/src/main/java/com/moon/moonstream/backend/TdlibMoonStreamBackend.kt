@@ -213,6 +213,22 @@ class TdlibMoonStreamBackend(
                 TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
             ).getOrNull()?.data
             if (lastPart != null && lastPart.isNotEmpty()) return lastPart
+            // Tail chunk fallback (moon 2026-12-18 Ramayana):
+            // head bytes arrived but the end-of-file chunk
+            // (MKV cues, needed before first frame) returned
+            // nothing through the async path. One synchronous
+            // request for that range.
+            val sync = kotlinx.coroutines.withTimeoutOrNull(25_000) {
+                telegramManager.send(
+                    TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), true),
+                )
+            }
+            if (sync != null && sync.isSuccess) {
+                val part = telegramManager.send(
+                    TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
+                ).getOrNull()?.data
+                if (part != null && part.isNotEmpty()) return part
+            }
             AppLog.w(
                 "TDLOCAL",
                 "DownloadFile no bytes msg=$messageId offset=$offset",
