@@ -284,7 +284,13 @@ fun MetadataFixSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
+                // Fixed tall height (moon 2026-12-17): fillMaxHeight
+                // fraction of the wrap-content sheet collapsed the
+                // results list to one row.
+                .height(
+                    (androidx.compose.ui.platform.LocalConfiguration
+                        .current.screenHeightDp * 0.78f).dp,
+                )
                 .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
