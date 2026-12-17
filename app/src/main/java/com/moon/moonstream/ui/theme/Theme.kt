@@ -48,9 +48,9 @@ object MsColors {
     val Bg: Color
         get() = if (AppUiState.amoled) Color(0xFF000000) else Color(0xFF0E1116)
     val Surface: Color
-        get() = if (AppUiState.amoled) Color(0xFF0A0A0A) else Color(0xFF161B24)
+        get() = if (AppUiState.amoled) Color(0xFF181818) else Color(0xFF161B24)
     val SurfaceAlt: Color
-        get() = if (AppUiState.amoled) Color(0xFF141414) else Color(0xFF1E2532)
+        get() = if (AppUiState.amoled) Color(0xFF222222) else Color(0xFF1E2532)
     val Blue = Color(0xFF6A9BFF)        // sparing use (e.g. ANIME badge)
     val TextPrimary = Color(0xFFFFFFFF)
     val TextSecondary = Color(0xFF9AA0A6)
