@@ -73,6 +73,13 @@ object TdStreamCache {
     fun isPlayClaimed(channelId: Long, messageId: Long): Boolean =
         playClaimed.contains(key(channelId, messageId))
 
+    /** One-shot: the warmer consumes the claim when it skips its
+     *  cancel, so a later warm of the same file cancels normally
+     *  instead of leaving a background download running
+     *  (moon 2026-12-17, 287 MB temp file). */
+    fun consumePlayClaim(channelId: Long, messageId: Long): Boolean =
+        playClaimed.remove(key(channelId, messageId))
+
     /** Total bytes of in-app player chunks on disk. */
     fun bytes(context: Context): Long = dirSize(root(context))
 

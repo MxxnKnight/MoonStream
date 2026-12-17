@@ -85,7 +85,7 @@ object StreamWarmer {
                 // here killed the player's own chunk-0 download,
                 // leaving it loading with no bytes.
                 if (TdStreamCache.isActive(file.channelId, file.messageId) ||
-                    TdStreamCache.isPlayClaimed(file.channelId, file.messageId)
+                    TdStreamCache.consumePlayClaim(file.channelId, file.messageId)
                 ) {
                     AppLog.d(
                         "TDLOCAL",
