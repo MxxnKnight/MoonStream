@@ -3346,17 +3346,42 @@ fun PlayerScreen(
         // Buffering spinner inside the stage: full-screen normally, and
         // centred on the shrunk player in subtitle/trim split layouts.
         if (showBufferLoader && playerError == null) {
+            // Offline while playing (moon 2026-12-17): say why it is
+            // buffering instead of a bare spinner forever.
+            var offlineNow by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    offlineNow = !com.moon.moonstream.util.isOnline(context)
+                    delay(2000)
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.45f)),
                 contentAlignment = Alignment.Center,
             ) {
-                IosSpinner(
-                    modifier = Modifier.size(48.dp),
-                    color = Color.White,
-                    size = 32.dp,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    IosSpinner(
+                        modifier = Modifier.size(48.dp),
+                        color = Color.White,
+                        size = 32.dp,
+                    )
+                    if (offlineNow) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "No internet connection",
+                            color = Color.White,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            "Playback will resume when it returns",
+                            color = Color.White.copy(alpha = 0.7f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             }
         }
         } // End player stage.
