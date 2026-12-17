@@ -103,12 +103,8 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
-import androidx.media3.common.Effect
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
-import androidx.media3.effect.Contrast
-import androidx.media3.effect.HslAdjustment
-import androidx.media3.effect.RgbAdjustment
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
@@ -187,44 +183,7 @@ private const val DOUBLE_TAP_WINDOW_MS = 650L
 private const val CONTINUOUS_TAP_WINDOW_MS = 800L
 
 /** Which bottom sheet is open in the player. */
-private enum class PlayerSheet { SUBS, AUDIO, PLAYLIST, EPISODES, SUBLINES, FILTERS }
-
-private val VIDEO_FILTER_NAMES = listOf(
-    "None", "Natural", "Vivid", "Cinematic", "Anime", "Clean",
-)
-
-/**
- * Lightweight post-processing presets (moon's 2026-12-11): Media3 GPU
- * effects after hardware decoding, no libmpv and no software decoding.
- * Strength scales every adjustment, so 0% is effectively None.
- */
-@OptIn(UnstableApi::class)
-private fun videoFilterEffects(preset: Int, strengthPercent: Int): List<Effect> {
-    val s = strengthPercent.coerceIn(0, 100) / 100f
-    if (preset == 0 || s <= 0f) return emptyList()
-    val values = when (preset) {
-        1 -> listOf(0.16f, 0.18f, 0.01f, 1.01f, 1.00f, 1.01f)
-        2 -> listOf(0.32f, 0.65f, 0.03f, 1.04f, 1.00f, 1.06f)
-        3 -> listOf(0.38f, -0.28f, -0.03f, 1.10f, 1.00f, 0.88f)
-        4 -> listOf(0.30f, 0.80f, 0.05f, 1.02f, 1.00f, 1.08f)
-        else -> listOf(0.12f, 0.25f, 0.08f, 0.98f, 1.00f, 1.04f)
-    }
-    return listOf(
-        Contrast(values[0] * s),
-        HslAdjustment.Builder()
-            // Media3 HSL adjustments use -100..100, not -1..1. The
-            // original 0.65 saturation value was therefore almost no
-            // change at all on device.
-            .adjustSaturation(values[1] * 100f * s)
-            .adjustLightness(values[2] * 100f * s)
-            .build(),
-        RgbAdjustment.Builder()
-            .setRedScale(1f + (values[3] - 1f) * s)
-            .setGreenScale(1f + (values[4] - 1f) * s)
-            .setBlueScale(1f + (values[5] - 1f) * s)
-            .build(),
-    )
-}
+private enum class PlayerSheet { SUBS, AUDIO, PLAYLIST, EPISODES, SUBLINES }
 
 /** One selectable track row. */
 private data class TrackOpt(val group: TrackGroup, val index: Int, val label: String)
@@ -1130,68 +1089,8 @@ fun PlayerScreen(
 
     // Sheet + track state.
     var sheet by remember { mutableStateOf<PlayerSheet?>(null) }
-    var videoFilter by remember {
-        mutableStateOf(LanguagePrefs.videoFilter(context))
-    }
-    var videoFilterStrength by remember {
-        mutableStateOf(LanguagePrefs.videoFilterStrength(context))
-    }
-    // Only configure Media3's GL effects pipeline when a preset is
-    // actually selected (moon's 2026-12-11 long-loading report). Calling
-    // setVideoEffects(emptyList()) for None still made every video use
-    // the slower effects path. If a preset is first selected during
-    // playback, reload the current item once so the pipeline is
-    // configured before prepare, which Media3 requires for effects to
-    // become visible.
-    var filterPipelineReady by remember {
-        mutableStateOf(videoFilter != 0 && videoFilterStrength > 0)
-    }
-    var firstFilterApply by remember { mutableStateOf(true) }
-    LaunchedEffect(player, videoFilter, videoFilterStrength) {
-        try {
-            if (firstFilterApply) {
-                firstFilterApply = false
-            } else {
-                // Strength slider: wait until dragging settles instead
-                // of rebuilding GPU effects on every tick.
-                delay(250)
-            }
-            val effects = videoFilterEffects(videoFilter, videoFilterStrength)
-            if (effects.isEmpty() && !filterPipelineReady) {
-                applyResizeMode()
-                return@LaunchedEffect
-            }
-            val needsReload = effects.isNotEmpty() && !filterPipelineReady &&
-                player.playbackState != Player.STATE_IDLE
-            val item = player.currentMediaItem
-            val pos = player.currentPosition.coerceAtLeast(0L)
-            val wasPlaying = player.isPlaying
-            if (needsReload && item != null) {
-                // Force a fresh renderer/sink configuration. Re-setting
-                // the same media item without stopping can keep the old
-                // direct-to-surface path and silently ignore effects.
-                player.stop()
-                player.clearMediaItems()
-            }
-            player.setVideoEffects(effects)
-            filterPipelineReady = true
-            if (needsReload && item != null) {
-                player.setMediaItem(item, pos)
-                player.prepare()
-                if (wasPlaying) player.play()
-            }
-            applyResizeMode()
-            AppLog.i(
-                "PLAYER",
-                "Video filter: ${VIDEO_FILTER_NAMES.getOrElse(videoFilter) { "None" }} " +
-                    "$videoFilterStrength%",
-            )
-        } catch (e: Exception) {
-            AppLog.w("PLAYER", "Video filter failed: ${e.message}")
-        }
-    }
     // Split layout (moon's picks 2026-12-07 + 2026-12-11): opening
-    // Subtitles, Audio or Filters shrinks the player to the left while
+    // Subtitles or Audio shrinks the player to the left while
     // the panel takes the right side.
     // One progress value drives the player size, panel slide and control
     // fades together, and the panel stays mounted while closing so neither
@@ -3024,13 +2923,6 @@ fun PlayerScreen(
                             onClick = { openTrackSheet(PlayerSheet.AUDIO) },
                             enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
                         )
-                        PlayerIconButton(
-                            icon = Icons.Filled.Tune,
-                            contentDescription = "Filters",
-                            onClick = { sheet = PlayerSheet.FILTERS },
-                            active = videoFilter != 0,
-                            enabled = !showTrimPanel && !trimPanelMounted && !subsPanelMounted,
-                        )
                         PlayerExpandablePill {
                             if (!abExpanded) {
                                 PlayerPillSegment(
@@ -3612,7 +3504,6 @@ fun PlayerScreen(
                                 PlayerSheet.PLAYLIST -> "Playlist"
                                 PlayerSheet.EPISODES -> "Episodes"
                                 PlayerSheet.SUBLINES -> "Subtitle lines"
-                                PlayerSheet.FILTERS -> "Filters"
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
@@ -3635,18 +3526,6 @@ fun PlayerScreen(
                             .padding(bottom = 16.dp),
                     ) {
                     when (mode) {
-                        PlayerSheet.FILTERS -> FiltersSheetContent(
-                            preset = videoFilter,
-                            strength = videoFilterStrength,
-                            onPreset = { index ->
-                                videoFilter = index
-                                LanguagePrefs.setVideoFilter(context, index)
-                            },
-                            onStrength = { value ->
-                                videoFilterStrength = value
-                                LanguagePrefs.setVideoFilterStrength(context, value)
-                            },
-                        )
                         PlayerSheet.SUBS, PlayerSheet.AUDIO -> {
                             val forSubs = mode == PlayerSheet.SUBS
                             if (forSubs) {
@@ -6486,51 +6365,6 @@ private fun PlayerCenterTransport(
             enabled = enabled,
         )
     }
-}
-
-@Composable
-private fun FiltersSheetContent(
-    preset: Int,
-    strength: Int,
-    onPreset: (Int) -> Unit,
-    onStrength: (Int) -> Unit,
-) {
-    Text(
-        "Post-processing presets. Hardware decoding stays on.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MsColors.TextSecondary,
-        modifier = Modifier.padding(bottom = 8.dp),
-    )
-    VIDEO_FILTER_NAMES.forEachIndexed { index, name ->
-        TrackRow(
-            label = name,
-            selected = preset == index,
-            onClick = { onPreset(index) },
-        )
-    }
-    Spacer(Modifier.height(12.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            "Strength",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MsColors.TextPrimary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "$strength%",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MsColors.TextSecondary,
-        )
-    }
-    MsSlider(
-        value = strength.toFloat(),
-        onValueChange = { onStrength(it.roundToInt()) },
-        valueRange = 0f..100f,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }
 
 @Composable
