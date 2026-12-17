@@ -188,6 +188,9 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
      * For a split file the run walks across parts: a part whose chunks run
      * to its end continues into the next part from byte 0.
      */
+    fun throughputMbS(): Double =
+        windows.maxOfOrNull { it.throughputMbS() } ?: 0.0
+
     fun downloadedAheadFraction(playheadMs: Long, durationMs: Long): Float? {
         // Snapshot every field first: close() runs on Media3's loading
         // thread and clears these while the player ticker calls us from

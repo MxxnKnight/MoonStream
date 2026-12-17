@@ -2008,6 +2008,8 @@ fun PlayerScreen(
     // Rendered inside the player stage below, so in subtitle/trim split
     // layouts it centres on the shrunk player instead of the full screen.
     var showBufferLoader by remember { mutableStateOf(false) }
+    // Preparing bar (moon 2026-12-18): first open only, never on seek.
+    var hasPlayedOnce by remember { mutableStateOf(false) }
     LaunchedEffect(isBuffering) {
         if (isBuffering) {
             delay(800)
@@ -2066,6 +2068,7 @@ fun PlayerScreen(
                 if (state == Player.STATE_READY) {
                     duration = player.duration.coerceAtLeast(0L)
                     isBuffering = false
+                    hasPlayedOnce = true
                     playerError = null
                 } else if (state == Player.STATE_BUFFERING) {
                     isBuffering = true
@@ -3288,6 +3291,9 @@ fun PlayerScreen(
                         color = Color.White,
                         size = 32.dp,
                     )
+                    if (!hasPlayedOnce && !offlineNow) {
+                        PreparingBar(bufferFrac = bufferFrac)
+                    }
                     if (offlineNow) {
                         Spacer(Modifier.height(12.dp))
                         Text(
@@ -6413,4 +6419,52 @@ private fun formatTime(ms: Long): String {
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
     return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%02d:%02d".format(m, s)
+}
+
+
+@Composable
+private fun PreparingBar(bufferFrac: Float) {
+    var speedMbS by remember { mutableStateOf(0.0) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            speedMbS = com.moon.moonstream.ui.player.TdDataSource.current
+                ?.throughputMbS() ?: 0.0
+            delay(500)
+        }
+    }
+    Spacer(Modifier.height(16.dp))
+    Text(
+        "Preparing video",
+        color = Color.White,
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold,
+    )
+    Spacer(Modifier.height(12.dp))
+    Box(
+        modifier = Modifier
+            .width(260.dp)
+            .height(4.dp)
+            .clip(RoundedCornerShape(99.dp))
+            .background(Color.White.copy(alpha = 0.16f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(bufferFrac.coerceIn(0.02f, 1f))
+                .clip(RoundedCornerShape(99.dp))
+                .background(MsColors.Accent),
+        )
+    }
+    Spacer(Modifier.height(10.dp))
+    Text(
+        if (speedMbS >= 1.0) {
+            "Loading · %.1f MB/s".format(speedMbS)
+        } else if (speedMbS > 0.0) {
+            "Loading · ${(speedMbS * 1024).toInt()} KB/s"
+        } else {
+            "Loading"
+        },
+        color = Color.White.copy(alpha = 0.7f),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }

@@ -227,6 +227,8 @@ internal class TdByteWindow(
     @Volatile
     private var throughputMbS = 0.0
 
+    fun throughputMbS(): Double = throughputMbS
+
     private fun adaptiveBatchChunks(): Int = when {
         throughputMbS <= 0.0 -> 4
         throughputMbS < 0.75 -> 2
