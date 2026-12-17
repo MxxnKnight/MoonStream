@@ -540,7 +540,18 @@ internal class TdByteWindow(
         // reads ahead into RAM and advance() evicts behind the read
         // position, so the playhead chunk itself is usually deleted).
         // In-memory set check — no disk stats on the seekbar poll.
-        while (idx < last && !downloadedChunks.contains(idx)) idx++
+        // Cap the skip (moon 2026-12-18 seekbar bug): at
+        // start only the tail chunk is downloaded, and an
+        // uncapped skip ran to it, painting the whole
+        // seekbar as buffered.
+        var skipped = 0
+        while (idx < last && !downloadedChunks.contains(idx) && skipped < 32) {
+            idx++
+            skipped++
+        }
+        if (!downloadedChunks.contains(idx)) {
+            return fromByte.coerceAtLeast(0L).coerceAtMost(fileSize)
+        }
         if (idx >= last) {
             return fromByte.coerceAtLeast(0L).coerceAtMost(fileSize)
         }
