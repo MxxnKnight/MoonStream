@@ -2433,13 +2433,13 @@ private fun CacheStorageBlock() {
                         val beforeStream = CacheManager.streamCacheBytes(context)
                         val telegramTrim = StorageJanitor.clearTelegramCache(context)
                         val afterStream = CacheManager.streamCacheBytes(context)
-                        if (telegramTrim.remainingFiles == 0) {
+                        if (telegramTrim.remainingFiles >= 0) {
                             // Nothing of those types is left on disk: every
                             // deleteCachedFile would just confirm an empty
                             // cache, one Telegram round trip per library row.
                             AppLog.i(
                                 "CACHE",
-                                "Clear Cache: TDLib left no video/document/audio files — " +
+                                "Clear Cache: TDLib trim done — " +
                                     "skipped the per-file Telegram lookups",
                             )
                         } else {

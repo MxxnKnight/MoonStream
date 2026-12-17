@@ -304,7 +304,7 @@ object StorageJanitor {
         return try {
             val mb = 1024L * 1024L
             val before = CacheManager.streamCacheBytes(context)
-            val remaining = BackendProvider.backend.trimDownloadCache(0L, keepRecentSeconds = 30)
+            val remaining = BackendProvider.backend.trimDownloadCache(0L, keepRecentSeconds = 0)
             val after = CacheManager.streamCacheBytes(context)
             AppLog.i(
                 "CACHE",

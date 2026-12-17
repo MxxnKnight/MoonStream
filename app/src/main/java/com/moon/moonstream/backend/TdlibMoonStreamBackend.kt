@@ -414,13 +414,35 @@ class TdlibMoonStreamBackend(
      * Content types match [readFileRange] on purpose: if streaming can use a
      * file here, this can delete it, and nothing else is touched.
      */
+    @Volatile private var chatsLoaded = false
+
+    private suspend fun loadAllChatsOnce() {
+        if (chatsLoaded) return
+        chatsLoaded = true
+        for (list in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
+            var guard = 0
+            while (guard++ < 50) {
+                val res = telegramManager.send(TdApi.LoadChats(list, 100))
+                if (res.isFailure) break
+            }
+        }
+        AppLog.i("TDSTREAM", "chat lists loaded for message lookup")
+    }
+
     private suspend fun lookupFileId(channelId: Long, messageId: Long): Result<Int> {
         // Load the chat first (moon 2026-12-17 Ramayana): after
         // the TDLib wipe + fresh login the channel is not in
         // TDLib's chat list yet, so GetMessage failed with
         // "Chat not found" and chunk 0 never downloaded.
         // TMPlayer loads chats on open; we must too.
-        telegramManager.send(TdApi.GetChat(channelId))
+        if (telegramManager.send(TdApi.GetChat(channelId)).isFailure) {
+            // GetChat alone cannot fetch an unknown chat; the
+            // chat list must be loaded from the server first
+            // (moon 2026-12-17: every video Chat not found
+            // after the wipe, GetChat did not fix it).
+            loadAllChatsOnce()
+            telegramManager.send(TdApi.GetChat(channelId))
+        }
         return telegramManager.send(TdApi.GetMessage(channelId, messageId)).map { msg ->
             when (val c = msg.content) {
                 is TdApi.MessageDocument -> c.document.document?.id ?: 0
