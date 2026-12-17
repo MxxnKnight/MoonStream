@@ -1722,123 +1722,154 @@ fun IosContextMenu(
  * detector is the one path that may hide it, via the allowHide flag.
  * Tapping outside the sheet and the back button still close it.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun IosBottomSheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // Custom sheet (moon 2026-12-17): M3 ModalBottomSheet animation
+    // is baked in and felt slow/jumpy. Same look, our own fast spring
+    // slide-up, scrim fade, grabber drag that follows the finger.
     val scope = rememberCoroutineScope()
-    var allowHide by remember { mutableStateOf(false) }
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { value ->
-            allowHide || value != androidx.compose.material3.SheetValue.Hidden
-        },
-    )
-    // Close from the handle's drag: allow the hide, animate out, then
-    // report the dismiss once the sheet is actually gone.
-    // Material3 1.3 has no sheetGesturesEnabled switch. Consume every
-    // leftover scroll/fling from the sheet content so dragging inside the
-    // content scrolls only the content and never pulls the sheet itself.
-    // The grabber is outside this connection, so it can still close it.
-    val blockSheetDrag = remember {
-        object : NestedScrollConnection {
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset = available
-
-            override suspend fun onPostFling(
-                consumed: Velocity,
-                available: Velocity,
-            ): Velocity = available
-        }
-    }
-    fun closeFromHandle() {
+    val density = LocalDensity.current
+    var sheetHeightPx by remember { mutableStateOf(0f) }
+    val offsetY = remember { Animatable(Float.MAX_VALUE) }
+    var closing by remember { mutableStateOf(false) }
+    fun close() {
+        if (closing) return
+        closing = true
         scope.launch {
-            allowHide = true
-            sheetState.hide()
-        }.invokeOnCompletion {
-            if (!sheetState.isVisible) onDismissRequest()
+            offsetY.animateTo(
+                sheetHeightPx.coerceAtLeast(1f),
+                tween(220),
+            )
+            onDismissRequest()
         }
     }
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        modifier = modifier,
-        containerColor = Color(0xFF1B1F27),
-        contentColor = Color.White,
-        scrimColor = Color.Black.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-        // The sheet surface itself must reach the physical bottom.
-        // Default bottom insets made it look like a floating card with
-        // the app navigation pill visible underneath.
-        contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
-        dragHandle = {
-            // Full-width grab strip: hold the top bar and drag down to
-            // close (moon's 2026-11-21). ~80dp of downward drag closes
-            // it; shorter drags do nothing.
-            val density = LocalDensity.current
-            val thresholdPx = with(density) { 80.dp.toPx() }
-            var dragTotal by remember { mutableStateOf(0f) }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(36.dp)
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                if (dragAmount > 0f) dragTotal += dragAmount
-                            },
-                            onDragEnd = {
-                                if (dragTotal > thresholdPx) closeFromHandle()
-                                dragTotal = 0f
-                            },
-                            onDragCancel = { dragTotal = 0f },
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                // iOS grabber: small rounded bar, centered.
-                Box(
-                    Modifier
-                        .width(36.dp)
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Color(0xFF48484A)),
-                )
-            }
-        },
+    LaunchedEffect(sheetHeightPx) {
+        if (sheetHeightPx > 0f && offsetY.value == Float.MAX_VALUE) {
+            offsetY.snapTo(sheetHeightPx)
+            offsetY.animateTo(
+                0f,
+                spring(dampingRatio = 0.9f, stiffness = 700f),
+            )
+        }
+    }
+    val scrimAlpha = if (sheetHeightPx > 0f) {
+        (1f - (offsetY.value / sheetHeightPx)).coerceIn(0f, 1f) * 0.55f
+    } else {
+        0f
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { close() },
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+        ),
     ) {
-        val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = maxSheetHeight)
-                .nestedScroll(blockSheetDrag)
-                .navigationBarsPadding(),
-        ) {
-            content()
-            Surface(
-                onClick = { closeFromHandle() },
-                shape = CircleShape,
-                color = Color(0xFF2A303B),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(end = 16.dp, top = 2.dp)
-                    .size(32.dp),
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = scrimAlpha))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { close() },
+            )
+            val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.85f).dp
+            Column(
+                modifier = modifier
+                    .align(androidx.compose.ui.Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .heightIn(max = maxSheetHeight)
+                    .onSizeChanged { sheetHeightPx = it.height.toFloat() }
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            0,
+                            if (offsetY.value == Float.MAX_VALUE) {
+                                100000
+                            } else {
+                                offsetY.value.toInt()
+                            },
+                        )
+                    }
+                    .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
+                    .background(Color(0xFF1B1F27))
+                    .androidx.compose.foundation.layout.imePadding()
+                    .navigationBarsPadding(),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = "Close",
-                        tint = Color(0xFFDBE4EF),
-                        modifier = Modifier.size(18.dp),
+                // Grabber strip: drag down follows the finger, past
+                // 100dp closes, short drag springs back.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures(
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    scope.launch {
+                                        offsetY.snapTo(
+                                            (offsetY.value + dragAmount)
+                                                .coerceAtLeast(0f),
+                                        )
+                                    }
+                                },
+                                onDragEnd = {
+                                    val threshold = with(density) { 100.dp.toPx() }
+                                    if (offsetY.value > threshold) {
+                                        close()
+                                    } else {
+                                        scope.launch {
+                                            offsetY.animateTo(
+                                                0f,
+                                                spring(
+                                                    dampingRatio = 0.9f,
+                                                    stiffness = 700f,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch { offsetY.animateTo(0f) }
+                                },
+                            )
+                        },
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .width(36.dp)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(Color(0xFF48484A)),
                     )
+                }
+                Box(Modifier.fillMaxWidth()) {
+                    content()
+                    Surface(
+                        onClick = { close() },
+                        shape = CircleShape,
+                        color = Color(0xFF2A303B),
+                        modifier = Modifier
+                            .align(androidx.compose.ui.Alignment.TopEnd)
+                            .padding(end = 16.dp, top = 2.dp)
+                            .size(32.dp),
+                    ) {
+                        Box(
+                            contentAlignment = androidx.compose.ui.Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Close",
+                                tint = Color(0xFFDBE4EF),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
