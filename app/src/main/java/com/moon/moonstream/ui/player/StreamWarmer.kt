@@ -79,6 +79,20 @@ object StreamWarmer {
                 // never stopped the download — TDLib source, 2026-11-25).
                 // A failed cancel must never break the warm, so it runs
                 // inside runCatching.
+                // Skip the cancel when the file is being played
+                // (moon 2026-12-17 Ramayana): playInApp unmarks the
+                // warmed folder before navigation, and cancelling
+                // here killed the player's own chunk-0 download,
+                // leaving it loading with no bytes.
+                if (TdStreamCache.isActive(file.channelId, file.messageId) ||
+                    !TdStreamCache.isWarmed(file.channelId, file.messageId)
+                ) {
+                    AppLog.d(
+                        "TDLOCAL",
+                        "warmer kept download for '${file.fileName}' (playing)",
+                    )
+                    return@withContext
+                }
                 withContext(NonCancellable) {
                     val stopped = runCatching {
                         BackendProvider.backend.cancelDownload(

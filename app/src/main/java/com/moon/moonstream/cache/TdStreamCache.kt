@@ -65,6 +65,9 @@ object TdStreamCache {
         warmed.remove(key(channelId, messageId))
     }
 
+    fun isWarmed(channelId: Long, messageId: Long): Boolean =
+        warmed.contains(key(channelId, messageId))
+
     /** Total bytes of in-app player chunks on disk. */
     fun bytes(context: Context): Long = dirSize(root(context))
 
