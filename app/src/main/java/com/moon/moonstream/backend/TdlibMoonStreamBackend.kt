@@ -15,6 +15,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.drinkless.tdlib.TdApi
 
 /**
@@ -98,6 +100,7 @@ class TdlibMoonStreamBackend(
         limit: Int
     ): List<MsMessage> {
         return try {
+            ensureChatLoaded(channelId)
             val result = telegramManager.send(
                 TdApi.GetChatHistory(channelId, fromMessageId, 0, limit, false)
             )
@@ -372,11 +375,21 @@ class TdlibMoonStreamBackend(
                 TdApi.FileTypeDocument(),
                 TdApi.FileTypeAudio(),
             )
+            // TDLib reads -1 as its DEFAULT limits (age limit 23 hours,
+            // count 40000), not as "no limit". With -1 the age pass left
+            // every file touched in the last 23 hours on disk, so Clear
+            // Cache freed nothing recent (moon 2026-12-17). To clear all,
+            // ttl=0 and count=0 delete everything immediately; to only
+            // shrink to maxBytes, ttl=Int.MAX_VALUE disables the age pass
+            // so the size limit alone picks the oldest files.
+            val clearingAll = maxBytes <= 0L
+            val ttl = if (clearingAll) 0 else Int.MAX_VALUE
+            val count = if (clearingAll) 0 else Int.MAX_VALUE
             val res = telegramManager.send(
                 TdApi.OptimizeStorage(
                     maxBytes.coerceAtLeast(0L),
-                    -1, // ttl: no age limit, the size limit decides
-                    -1, // count: no file-count limit
+                    ttl,
+                    count,
                     keepRecentSeconds.coerceAtLeast(0),
                     types,
                     longArrayOf(), // all chats
@@ -405,6 +418,84 @@ class TdlibMoonStreamBackend(
         }
     }
 
+    /** True once TDLib answered 404 for the whole list (all chats loaded). */
+    @Volatile private var mainListLoaded = false
+    @Volatile private var archiveListLoaded = false
+    private val chatsLoadMutex = Mutex()
+
+    private fun isChatNotFound(res: Result<*>): Boolean {
+        val text = res.exceptionOrNull()?.message?.lowercase().orEmpty()
+        return text.contains("chat not found") || text.contains("chat_not_found")
+    }
+
+    private fun isAllChatsLoadedError(res: Result<*>): Boolean {
+        val text = res.exceptionOrNull()?.message?.lowercase().orEmpty()
+        return text.contains("error 404")
+    }
+
+    /**
+     * Makes sure TDLib knows [channelId] before a message/history lookup.
+     *
+     * A wiped or fresh TDLib database does not know the chat ids the
+     * library still holds, so GetChat/GetMessage answer "Chat not found"
+     * (moon 2026-12-17: every video failed after the database wipe).
+     * LoadChats pulls chat list pages from the server; GetChat is tried
+     * after every page so loading stops as soon as the chat is known.
+     *
+     * The old code set `chatsLoaded = true` before loading. Leaving the
+     * Detail page cancels the warmer mid-load or the player's 90 s read
+     * timeout fires, and from then on every lookup skipped loading and
+     * failed with "Chat not found". Now a list is marked loaded only on
+     * TDLib's 404 answer, so an interrupted load simply resumes next time.
+     */
+    private suspend fun ensureChatLoaded(channelId: Long): Boolean {
+        val first = telegramManager.send(TdApi.GetChat(channelId))
+        if (first.isSuccess) return true
+        // Only an unknown chat is fixed by loading chat lists; an auth or
+        // network error would just waste requests.
+        if (!isChatNotFound(first)) return false
+        return chatsLoadMutex.withLock {
+            val again = telegramManager.send(TdApi.GetChat(channelId))
+            if (again.isSuccess) return@withLock true
+            if (!isChatNotFound(again)) return@withLock false
+            if (!mainListLoaded && loadChatList(channelId, TdApi.ChatListMain())) {
+                return@withLock true
+            }
+            if (!archiveListLoaded && loadChatList(channelId, TdApi.ChatListArchive())) {
+                return@withLock true
+            }
+            telegramManager.send(TdApi.GetChat(channelId)).isSuccess
+        }
+    }
+
+    /** Pulls chat list pages until [channelId] resolves or TDLib reports
+     *  the list exhausted (404). Marks the list loaded only on that 404. */
+    private suspend fun loadChatList(channelId: Long, list: TdApi.ChatList): Boolean {
+        var guard = 0
+        while (guard++ < 50) {
+            val res = telegramManager.send(TdApi.LoadChats(list, 100))
+            if (res.isFailure) {
+                if (isAllChatsLoadedError(res)) {
+                    if (list is TdApi.ChatListMain) mainListLoaded = true
+                    else if (list is TdApi.ChatListArchive) archiveListLoaded = true
+                    AppLog.i("TDSTREAM", "chat list exhausted while loading chat $channelId")
+                } else {
+                    AppLog.w(
+                        "TDSTREAM",
+                        "LoadChats failed while loading chat $channelId: " +
+                            "${res.exceptionOrNull()?.message}",
+                    )
+                }
+                return false
+            }
+            if (telegramManager.send(TdApi.GetChat(channelId)).isSuccess) {
+                AppLog.i("TDSTREAM", "chat $channelId loaded from chat list")
+                return true
+            }
+        }
+        return telegramManager.send(TdApi.GetChat(channelId)).isSuccess
+    }
+
     /**
      * Asks Telegram for one message and pulls out its file id.
      *
@@ -414,36 +505,6 @@ class TdlibMoonStreamBackend(
      * Content types match [readFileRange] on purpose: if streaming can use a
      * file here, this can delete it, and nothing else is touched.
      */
-    @Volatile private var chatsLoaded = false
-    private val chatsLoadMutex = kotlinx.coroutines.sync.Mutex()
-
-    private suspend fun loadAllChatsOnce() {
-        if (chatsLoaded) return
-        chatsLoadMutex.lock()
-        try {
-            if (chatsLoaded) return
-            chatsLoaded = true
-        for (list in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
-            var guard = 0
-            while (guard++ < 50) {
-                val res = telegramManager.send(TdApi.LoadChats(list, 100))
-                if (res.isFailure) break
-            }
-        }
-            AppLog.i("TDSTREAM", "chat lists loaded for message lookup")
-        } finally {
-            chatsLoadMutex.unlock()
-        }
-    }
-
-    /** Loads the chat list if this chat is unknown yet. */
-    private suspend fun ensureChatLoaded(channelId: Long) {
-        if (telegramManager.send(TdApi.GetChat(channelId)).isFailure) {
-            loadAllChatsOnce()
-            telegramManager.send(TdApi.GetChat(channelId))
-        }
-    }
-
     private suspend fun lookupFileId(channelId: Long, messageId: Long): Result<Int> {
         // Load the chat first (moon 2026-12-17 Ramayana): after
         // the TDLib wipe + fresh login the channel is not in
@@ -526,6 +587,9 @@ class TdlibMoonStreamBackend(
             if (res.isSuccess) return true
             val text = res.exceptionOrNull()?.message?.lowercase().orEmpty()
             when {
+                // An unknown chat is NOT a dead link (it only means TDLib
+                // has not loaded that chat yet) — answer "unknown".
+                text.contains("chat not found") || text.contains("chat_not_found") -> null
                 text.contains("not found") ||
                     text.contains("message_id_invalid") ||
                     text.contains("channel_invalid") -> false
