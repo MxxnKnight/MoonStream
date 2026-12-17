@@ -33,6 +33,10 @@ object TdStreamCache {
      *  so warmed bytes never linger (see StreamWarmer). */
     private val warmed = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
+    /** Files claimed for playback via unmarkWarmed; the warmer must
+     *  not cancel their download (moon 2026-12-17 Ramayana). */
+    private val playClaimed = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
     private fun root(context: Context): File = File(context.filesDir, ROOT)
 
     /** Stable folder name for one Telegram message. */
@@ -63,10 +67,11 @@ object TdStreamCache {
      *  playInApp/playContinue before navigation. */
     fun unmarkWarmed(channelId: Long, messageId: Long) {
         warmed.remove(key(channelId, messageId))
+        playClaimed.add(key(channelId, messageId))
     }
 
-    fun isWarmed(channelId: Long, messageId: Long): Boolean =
-        warmed.contains(key(channelId, messageId))
+    fun isPlayClaimed(channelId: Long, messageId: Long): Boolean =
+        playClaimed.contains(key(channelId, messageId))
 
     /** Total bytes of in-app player chunks on disk. */
     fun bytes(context: Context): Long = dirSize(root(context))
