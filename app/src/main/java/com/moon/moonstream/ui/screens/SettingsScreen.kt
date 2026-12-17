@@ -2409,7 +2409,10 @@ private fun CacheStorageBlock() {
                 fontSize = 12,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                 onClick = {
-                    scope.launch(Dispatchers.IO) {
+                    // App-lifetime scope (moon 2026-12-17): the
+                    // composition scope died when leaving Settings,
+                    // so all 23339 deletes failed and 64 MB stayed.
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
                         // 1. App cache (works now).
                         val freed = CacheManager.clear(context)
                         // 1b. In-app player byte window (tdfile:// chunks).

@@ -157,16 +157,9 @@ class TdlibMoonStreamBackend(
     ): ByteArray {
         if (length <= 0) return ByteArray(0)
         return try {
-            val fileId = messageFileIdCache.getOrPut(channelId to messageId) {
-                val msgRes = telegramManager.send(TdApi.GetMessage(channelId, messageId))
-                if (msgRes.isFailure) return ByteArray(0)
-                val msg = msgRes.getOrThrow()
-                when (val c = msg.content) {
-                    is TdApi.MessageDocument -> c.document.document?.id ?: 0
-                    is TdApi.MessageVideo -> c.video.video?.id ?: 0
-                    else -> 0
-                }
-            }
+            val fileId = messageFileIdCache[channelId to messageId]
+                ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
+                    .also { if (it != 0) messageFileIdCache[channelId to messageId] = it }
             if (fileId == 0) return ByteArray(0)
 
             // Step 1: Trigger download of the required chunk range synchronously
@@ -421,14 +414,21 @@ class TdlibMoonStreamBackend(
      * Content types match [readFileRange] on purpose: if streaming can use a
      * file here, this can delete it, and nothing else is touched.
      */
-    private suspend fun lookupFileId(channelId: Long, messageId: Long): Result<Int> =
-        telegramManager.send(TdApi.GetMessage(channelId, messageId)).map { msg ->
+    private suspend fun lookupFileId(channelId: Long, messageId: Long): Result<Int> {
+        // Load the chat first (moon 2026-12-17 Ramayana): after
+        // the TDLib wipe + fresh login the channel is not in
+        // TDLib's chat list yet, so GetMessage failed with
+        // "Chat not found" and chunk 0 never downloaded.
+        // TMPlayer loads chats on open; we must too.
+        telegramManager.send(TdApi.GetChat(channelId))
+        return telegramManager.send(TdApi.GetMessage(channelId, messageId)).map { msg ->
             when (val c = msg.content) {
                 is TdApi.MessageDocument -> c.document.document?.id ?: 0
                 is TdApi.MessageVideo -> c.video.video?.id ?: 0
                 else -> 0
             }
         }
+    }
 
     override suspend fun getMe(): MsProfile {
         return try {
