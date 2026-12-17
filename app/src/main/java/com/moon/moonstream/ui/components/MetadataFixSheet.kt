@@ -291,7 +291,6 @@ fun MetadataFixSheet(
                     (androidx.compose.ui.platform.LocalConfiguration
                         .current.screenHeightDp * 0.78f).dp,
                 )
-                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 8.dp)
                 .unfocusOnTapOutside(),
