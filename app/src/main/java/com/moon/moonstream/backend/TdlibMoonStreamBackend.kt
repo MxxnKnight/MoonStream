@@ -155,6 +155,8 @@ class TdlibMoonStreamBackend(
     // asked TDLib for chunk 0, and TDLib cancels the first
     // DownloadFile when a second arrives ("Canceled by
     // another downloadFile request") — neither got bytes.
+    private val adaptiveReqBytes =
+        java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
     private val readMutexes =
         java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, kotlinx.coroutines.sync.Mutex>()
 
@@ -194,7 +196,11 @@ class TdlibMoonStreamBackend(
             // the player for the full timeout before returning
             // anything. Start the download, then return as
             // soon as a usable prefix is on disk.
-            val reqLen = minOf(length, 512 * 1024)
+            // Adaptive request size (moon 2026-12-18): fast
+            // files get big requests and instant play; slow
+            // files shrink so first bytes still arrive.
+            val key = channelId to messageId
+            val reqLen = minOf(length, adaptiveReqBytes[key] ?: (2 * 1024 * 1024))
             telegramManager.send(
                 TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), false),
             )
@@ -204,6 +210,11 @@ class TdlibMoonStreamBackend(
                     TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
                 ).getOrNull()?.data
                 if (part != null && (part.size >= reqLen || part.size >= 64 * 1024)) {
+                    adaptiveReqBytes[key] = if (waited <= 800 && part.size >= reqLen) {
+                        minOf(reqLen * 2, 8 * 1024 * 1024)
+                    } else {
+                        maxOf(reqLen / 2, 512 * 1024)
+                    }
                     return part
                 }
                 kotlinx.coroutines.delay(400)
