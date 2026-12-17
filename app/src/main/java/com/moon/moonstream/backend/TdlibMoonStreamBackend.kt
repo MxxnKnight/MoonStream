@@ -184,6 +184,20 @@ class TdlibMoonStreamBackend(
                     "TDLOCAL",
                     "DownloadFile timed out msg=$messageId offset=$offset",
                 )
+                // Drop the cached file id: a stale reference can
+                // hang forever (moon 2026-12-17 Ramayana — same
+                // file downloads fine through the bot). Next
+                // retry re-fetches the message for a fresh id.
+                messageFileIdCache.remove(channelId to messageId)
+                return ByteArray(0)
+            }
+            if (dlRes.isFailure) {
+                AppLog.w(
+                    "TDLOCAL",
+                    "DownloadFile failed msg=$messageId offset=$offset: " +
+                        "${dlRes.exceptionOrNull()?.message}",
+                )
+                messageFileIdCache.remove(channelId to messageId)
                 return ByteArray(0)
             }
             val localFile = if (dlRes.isSuccess) dlRes.getOrThrow().local else null
