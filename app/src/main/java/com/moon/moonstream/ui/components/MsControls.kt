@@ -1674,38 +1674,38 @@ fun IosContextMenu(
                                 .padding(horizontal = 16.dp),
                         )
                     }
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = {
-                            androidx.compose.foundation.layout.Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = button.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (button.isDestructive) Color(0xFFFF453A) else Color.White,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                // iOS-style icon on the right (moon's request 2026-11-04).
-                                button.icon?.let { icon ->
-                                    androidx.compose.foundation.layout.Spacer(
-                                        Modifier.width(12.dp)
-                                    )
-                                    androidx.compose.material3.Icon(
-                                        imageVector = icon,
-                                        contentDescription = null,
-                                        tint = if (button.isDestructive) Color(0xFFFF453A)
-                                            else Color(0xFF98989F),
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        },
-                        onClick = { button.onClick(); onDismissRequest() },
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            horizontal = 14.dp, vertical = 12.dp
-                        ),
-                    )
+                    // Compact row (moon 2026-12-17): DropdownMenuItem
+                    // padded too tall; 44dp rows, tight icon gap.
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                            ) { button.onClick(); onDismissRequest() }
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = button.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (button.isDestructive) Color(0xFFFF453A) else Color.White,
+                            modifier = Modifier.weight(1f),
+                        )
+                        button.icon?.let { icon ->
+                            androidx.compose.foundation.layout.Spacer(
+                                Modifier.width(8.dp)
+                            )
+                            androidx.compose.material3.Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = if (button.isDestructive) Color(0xFFFF453A)
+                                    else Color(0xFF98989F),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
