@@ -425,6 +425,18 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         if (current is AppScreen.Player) closePlayer() else back()
     }
 
+    // Back on a tab root goes Home first; back on Home exits
+    // (moon 2026-12-17). Settings sub-pages keep their own handler.
+    BackHandler(
+        enabled = backStack.size == 1 && (
+            current is AppScreen.Library ||
+                current is AppScreen.Channels ||
+                current is AppScreen.Settings
+            ),
+    ) {
+        goTab(AppScreen.Server)
+    }
+
     // Keep the pill blur off while a screen slide runs (see screenSwitching).
     LaunchedEffect(current) {
         screenSwitching = true
