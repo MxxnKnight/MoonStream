@@ -2202,6 +2202,30 @@ fun PlayerScreen(
             }
             override fun onPlayerError(error: PlaybackException) {
                 val raw = "${error.errorCodeName}: ${error.message}"
+                // Offline mid-playback (moon 2026-12-17): a network
+                // timeout while internet is off is not a file error —
+                // keep the buffering/no-internet screen and auto-retry
+                // when connection returns, no error screen.
+                if (!com.moon.moonstream.util.isOnline(context) &&
+                    (raw.contains("NETWORK", ignoreCase = true) ||
+                        raw.contains("IO_", ignoreCase = true))
+                ) {
+                    AppLog.w("PLAYER", "Network error while offline, waiting: $raw")
+                    isBuffering = true
+                    val pos = player.currentPosition
+                    val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                    fun retryWhenOnline() {
+                        if (com.moon.moonstream.util.isOnline(context)) {
+                            player.seekTo(pos)
+                            player.prepare()
+                            player.playWhenReady = true
+                        } else {
+                            handler.postDelayed({ retryWhenOnline() }, 3000)
+                        }
+                    }
+                    handler.postDelayed({ retryWhenOnline() }, 3000)
+                    return
+                }
                 AppLog.e("PLAYER", "Playback failed — $raw")
                 // Friendly message for unsupported audio codecs (EAC3/Dolby).
                 // The phone can't decode these in hardware; suggest switching
