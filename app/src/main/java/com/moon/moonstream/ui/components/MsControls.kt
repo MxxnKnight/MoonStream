@@ -709,10 +709,19 @@ fun BareIconButton(
     tint: Color = MsColors.TextPrimary,
     enabled: Boolean = true,
 ) {
-    androidx.compose.material3.IconButton(
-        onClick = onClick,
-        modifier = modifier,
-        enabled = enabled,
+    // No ripple (moon 2026-12-17): the M3 icon ripple lingered too
+    // long on the 3-dot; iOS buttons just fire.
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
@@ -1600,7 +1609,21 @@ fun IosContextMenu(
     // shape on our own Box — only rounded corners, no sharp edge behind.
     // menuWidth (moon's request 2026-11-04): when set, the popup matches the
     // anchor's width instead of sizing to content.
-    if (!expanded) return
+    // Open/close animation (moon 2026-12-17): scale+fade from the
+    // anchor corner instead of popping in suddenly.
+    var mounted by remember { mutableStateOf(false) }
+    val anim = remember { Animatable(0f) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            mounted = true
+            anim.snapTo(0f)
+            anim.animateTo(1f, tween(180))
+        } else if (mounted) {
+            anim.animateTo(0f, tween(120))
+            mounted = false
+        }
+    }
+    if (!mounted) return
     val menuSizing = if (menuWidth != null && menuWidth > 0.dp) {
         Modifier.width(menuWidth)
     } else {
@@ -1627,6 +1650,15 @@ fun IosContextMenu(
     ) {
         androidx.compose.foundation.layout.Box(
             modifier = menuSizing
+                .androidx.compose.ui.graphics.graphicsLayer {
+                    val t = anim.value
+                    alpha = t
+                    scaleX = 0.85f + 0.15f * t
+                    scaleY = 0.85f + 0.15f * t
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                        if (popupAlignment == Alignment.BottomEnd) 1f else 0f, 0f,
+                    )
+                }
                 .clip(RoundedCornerShape(14.dp))
                 .background(Color(0xFF1C1C1E).copy(alpha = 0.98f))
                 .border(0.5.dp, Color(0xFF38383A), RoundedCornerShape(14.dp)),
