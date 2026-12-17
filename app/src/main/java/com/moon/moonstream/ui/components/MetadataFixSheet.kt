@@ -293,9 +293,9 @@ fun MetadataFixSheet(
                 )
                 .imePadding()
                 .padding(horizontal = 20.dp)
-                .padding(bottom = 16.dp)
+                .padding(bottom = 8.dp)
                 .unfocusOnTapOutside(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
                 text = heading,
@@ -315,15 +315,21 @@ fun MetadataFixSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MsColors.TextPrimary,
-                    maxLines = 4,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (caption.isNotBlank()) {
+                // Skip caption when it just echoes the filename
+                // (moon 2026-12-17: unwanted top space).
+                val capNorm = caption.lowercase()
+                    .replace(Regex("[^a-z0-9]"), "")
+                val titleNorm = currentTitle.lowercase()
+                    .replace(Regex("[^a-z0-9]"), "")
+                if (caption.isNotBlank() && capNorm != titleNorm) {
                     Text(
                         text = caption,
                         style = MaterialTheme.typography.bodySmall,
                         color = MsColors.TextSecondary,
-                        maxLines = 3,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -516,11 +522,6 @@ fun MetadataFixSheet(
             }
             } // Box: results area
             if (mode == FixMode.LINK) {
-                Text(
-                    "Or attach as:",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MsColors.TextSecondary,
-                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     MsOutlinePill(
                         text = "New episode",
