@@ -43,6 +43,17 @@ class TelegramManager private constructor(private val context: Context) {
 
     fun start() {
         if (client != null) return
+        // One-time wipe (moon 2026-12-17): message/chat-info
+        // databases off — the cached scan history had grown to
+        // 79 MB and the library DB already holds the index.
+        // Wiping the TDLib dir forces one fresh login; scan
+        // history then comes from the network.
+        val prefs = context.getSharedPreferences("moonstream_tdlib", Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("tdlib_msgdb_off_v1", false)) {
+            java.io.File(context.filesDir, "tdlib").deleteRecursively()
+            prefs.edit().putBoolean("tdlib_msgdb_off_v1", true).apply()
+            Log.i("TelegramManager", "TDLib database wiped, message database off")
+        }
 
         try { client = Client.create({ update -> handleUpdate(update) }, { error -> Log.e("TelegramManager", "Update exception", error) }, { error -> Log.e("TelegramManager", "Default exception", error) }) } catch (t: Throwable) { Log.e("TelegramManager", "Failed to start TDLib client", t) }
     }
@@ -91,8 +102,8 @@ class TelegramManager private constructor(private val context: Context) {
             filesDirectory = context.filesDir.absolutePath + "/tdlib_files"
             databaseEncryptionKey = ByteArray(0)
             useFileDatabase = true
-            useChatInfoDatabase = true
-            useMessageDatabase = true
+            useChatInfoDatabase = false
+            useMessageDatabase = false
             useSecretChats = false
             apiId = this@TelegramManager.apiId
             apiHash = this@TelegramManager.apiHash
