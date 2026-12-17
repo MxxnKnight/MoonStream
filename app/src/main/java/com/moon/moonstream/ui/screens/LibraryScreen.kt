@@ -735,7 +735,10 @@ private fun PosterCell(
         }
     }
     Column(
+        // No grey ripple on poster tap (moon 2026-12-17).
         modifier = Modifier.combinedClickable(
+            interactionSource = remember { MutableInteractionSource() },
+            indication = null,
             onClick = onClick,
             onLongClick = onLongPress,
         ),
