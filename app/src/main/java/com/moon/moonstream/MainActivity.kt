@@ -1101,7 +1101,11 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                     noiseFactor = 0f,
                                                 )
                                             }
-                                            inputScale = HazeInputScale.Fixed(0.25f)
+                                            // Dark frost hides detail, so
+                                            // blur at 1/10 resolution:
+                                            // ~6x fewer pixels than 0.25
+                                            // (moon 2026-12-17 heat).
+                                            inputScale = HazeInputScale.Fixed(0.1f)
                                         }
                                     },
                                 )
