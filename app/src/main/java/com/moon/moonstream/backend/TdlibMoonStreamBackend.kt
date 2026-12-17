@@ -193,8 +193,8 @@ class TdlibMoonStreamBackend(
             // a slow file never finished inside the timeout, so
             // every retry returned nothing forever. Cap each
             // request at 1 MB; the window loops for the rest.
-            val reqLen = minOf(length, 1024 * 1024)
-            val dlRes = kotlinx.coroutines.withTimeoutOrNull(12_000) {
+            val reqLen = minOf(length, 512 * 1024)
+            val dlRes = kotlinx.coroutines.withTimeoutOrNull(8_000) {
                 telegramManager.send(
                     TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), true),
                 )
