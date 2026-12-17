@@ -305,6 +305,15 @@ object StorageJanitor {
             val mb = 1024L * 1024L
             val before = CacheManager.streamCacheBytes(context)
             val remaining = BackendProvider.backend.trimDownloadCache(0L, keepRecentSeconds = 0)
+            // Leftover sweep (moon 2026-12-17): OptimizeStorage
+            // left a 64 MB temp file it would not delete, so
+            // Clear Cache toasted success while 64 MB stayed.
+            // On an explicit clear, delete what remains under
+            // tdlib_files ourselves; TDLib re-downloads on need.
+            val tdDir = java.io.File(context.filesDir, "tdlib_files")
+            tdDir.walkTopDown().forEach { f ->
+                if (f.isFile && f.name != ".nomedia") f.delete()
+            }
             val after = CacheManager.streamCacheBytes(context)
             AppLog.i(
                 "CACHE",

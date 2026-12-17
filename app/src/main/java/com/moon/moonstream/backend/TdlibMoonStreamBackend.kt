@@ -1,5 +1,6 @@
 package com.moon.moonstream.backend
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.util.Log
 import com.moon.moonstream.tdlib.AuthState
@@ -149,6 +150,14 @@ class TdlibMoonStreamBackend(
     // channels, so a messageId-only key returns the wrong file.
     private val messageFileIdCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
 
+    // One download at a time per file (moon 2026-12-17
+    // Ramayana log): warmer window + player window both
+    // asked TDLib for chunk 0, and TDLib cancels the first
+    // DownloadFile when a second arrives ("Canceled by
+    // another downloadFile request") — neither got bytes.
+    private val readMutexes =
+        java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, kotlinx.coroutines.sync.Mutex>()
+
     override suspend fun readFileRange(
         channelId: Long,
         messageId: Long,
@@ -156,6 +165,18 @@ class TdlibMoonStreamBackend(
         length: Int
     ): ByteArray {
         if (length <= 0) return ByteArray(0)
+        val mutex = readMutexes.getOrPut(channelId to messageId) {
+            kotlinx.coroutines.sync.Mutex()
+        }
+        return mutex.withLock { readFileRangeLocked(channelId, messageId, offset, length) }
+    }
+
+    private suspend fun readFileRangeLocked(
+        channelId: Long,
+        messageId: Long,
+        offset: Long,
+        length: Int
+    ): ByteArray {
         return try {
             val fileId = messageFileIdCache[channelId to messageId]
                 ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
