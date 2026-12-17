@@ -338,6 +338,19 @@ fun ChannelsScreen(
         MsToast.show("Full rescan started")
     }
 
+    fun rescanSubtitles(ch: UiChannel) {
+        if (!com.moon.moonstream.util.isOnline(context)) {
+            MsToast.show("No internet connection — cannot scan")
+            return
+        }
+        ScanService.start(
+            context,
+            listOf(ScanTarget(ch.id, ch.title, ch.isAnime, ch.manualOnly)),
+            ScanMode.SUBTITLES_ONLY,
+        )
+        MsToast.show("Subtitle rescan started")
+    }
+
     fun scanAll() {
         if (!com.moon.moonstream.util.isOnline(context)) {
             MsToast.show("No internet connection — cannot scan")
@@ -509,6 +522,7 @@ fun ChannelsScreen(
                     onMenuClose = { menuFor = null },
                     onScan = { quickScan(ch) },
                     onRescanScratch = { rescanScratch(ch) },
+                    onRescanSubtitles = { rescanSubtitles(ch) },
                     onToggleAnime = { toggleAnime(ch) },
                     onToggleManual = { toggleManual(ch) },
                     onCopyId = {
@@ -1150,6 +1164,7 @@ private fun ChannelRow(
     onMenuClose: () -> Unit,
     onScan: () -> Unit,
     onRescanScratch: () -> Unit,
+    onRescanSubtitles: () -> Unit,
     onToggleAnime: () -> Unit,
     onToggleManual: () -> Unit,
     onCopyId: () -> Unit,
@@ -1221,6 +1236,11 @@ private fun ChannelRow(
                         popupAlignment = Alignment.BottomEnd,
                         anchorHeight = 48.dp,
                         buttons = listOf(
+                            IosSheetButton(
+                                "Rescan subtitles only",
+                                icon = Icons.Filled.Refresh,
+                                onClick = { onMenuClose(); onRescanSubtitles() },
+                            ),
                             IosSheetButton(
                                 "Rescan from scratch",
                                 icon = Icons.Filled.Refresh,

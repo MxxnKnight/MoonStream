@@ -36,7 +36,7 @@ import kotlinx.coroutines.isActive
  * - FROM_SCRATCH ("Full scan"): wipes the channel's rows and walks its
  *   entire history from the newest message down.
  */
-enum class ScanMode { INCREMENTAL, FROM_SCRATCH }
+enum class ScanMode { INCREMENTAL, FROM_SCRATCH, SUBTITLES_ONLY }
 
 /** One channel queued for a scan run. */
 data class ScanTarget(
@@ -531,6 +531,15 @@ object ScanManager {
                     }
                     continue
                 }
+                // Subtitles-only rescan (moon 2026-12-17): walk the
+                // whole history but touch subtitle files only, so
+                // deleted subtitles come back without a full rescan.
+                // Videos, entries and the scan cursor stay untouched.
+                if (mode == ScanMode.SUBTITLES_ONLY &&
+                    !isSubtitleFile(msg.fileName)
+                ) {
+                    continue
+                }
                 checked++
                 if (db.streamDao().exists(channelId, msg.id) ||
                     db.subtitleDao().exists(channelId, msg.id) ||
@@ -568,7 +577,7 @@ object ScanManager {
             delay(PAGE_DELAY_MS)
         }
 
-        if (newestSeen > (cursor ?: 0L)) {
+        if (mode != ScanMode.SUBTITLES_ONLY && newestSeen > (cursor ?: 0L)) {
             db.scanCursorDao().set(ScanCursorEntity(channelId, newestSeen))
         }
         // A re-indexed file may have left its old entry empty (caption fixed
