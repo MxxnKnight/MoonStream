@@ -518,7 +518,13 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
         // Give TDLib a moment to restore the session
         // For now we still use the old loggedIn flag.
         // Later we can make it smarter.
-        if (AppUiState.loggedIn) {
+        // Real auth state wins over the stale flag (moon
+        // 2026-12-17: TDLib wipe left logged_in=true, library
+        // opened with no session, ID 0).
+        val needsLogin = authState is com.moon.moonstream.tdlib.AuthState.WaitingPhoneNumber ||
+            authState is com.moon.moonstream.tdlib.AuthState.WaitingCode ||
+            authState is com.moon.moonstream.tdlib.AuthState.WaitingPassword
+        if (AppUiState.loggedIn && !needsLogin) {
             goTab(AppScreen.Server)
         } else {
             go(AppScreen.Login)

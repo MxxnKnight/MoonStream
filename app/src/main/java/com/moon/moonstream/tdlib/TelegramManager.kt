@@ -52,6 +52,8 @@ class TelegramManager private constructor(private val context: Context) {
         if (!prefs.getBoolean("tdlib_msgdb_off_v1", false)) {
             java.io.File(context.filesDir, "tdlib").deleteRecursively()
             prefs.edit().putBoolean("tdlib_msgdb_off_v1", true).apply()
+            context.getSharedPreferences("moonstream_prefs", Context.MODE_PRIVATE)
+                .edit().putBoolean("logged_in", false).apply()
             Log.i("TelegramManager", "TDLib database wiped, message database off")
         }
 
