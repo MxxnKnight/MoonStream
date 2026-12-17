@@ -1736,33 +1736,26 @@ fun IosBottomSheet(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var sheetHeightPx by remember { mutableStateOf(0f) }
-    val offsetY = remember { Animatable(Float.MAX_VALUE) }
+    // 1 = fully below screen, 0 = open. Fraction of sheet height so
+    // the first frame never depends on a measured size (0.15.195 bug:
+    // sheet stayed off-screen, only the dialog dim showed).
+    val slide = remember { Animatable(1f) }
     var closing by remember { mutableStateOf(false) }
     fun close() {
         if (closing) return
         closing = true
         scope.launch {
-            offsetY.animateTo(
-                sheetHeightPx.coerceAtLeast(1f),
-                tween(220),
-            )
+            slide.animateTo(1f, tween(220))
             onDismissRequest()
         }
     }
-    LaunchedEffect(sheetHeightPx) {
-        if (sheetHeightPx > 0f && offsetY.value == Float.MAX_VALUE) {
-            offsetY.snapTo(sheetHeightPx)
-            offsetY.animateTo(
-                0f,
-                spring(dampingRatio = 0.9f, stiffness = 700f),
-            )
-        }
+    LaunchedEffect(Unit) {
+        slide.animateTo(
+            0f,
+            spring(dampingRatio = 0.9f, stiffness = 700f),
+        )
     }
-    val scrimAlpha = if (sheetHeightPx > 0f) {
-        (1f - (offsetY.value / sheetHeightPx)).coerceIn(0f, 1f) * 0.55f
-    } else {
-        0f
-    }
+    val scrimAlpha = (1f - slide.value).coerceIn(0f, 1f) * 0.55f
     androidx.compose.ui.window.Dialog(
         onDismissRequest = { close() },
         properties = androidx.compose.ui.window.DialogProperties(
@@ -1787,15 +1780,8 @@ fun IosBottomSheet(
                     .fillMaxWidth()
                     .heightIn(max = maxSheetHeight)
                     .onSizeChanged { sheetHeightPx = it.height.toFloat() }
-                    .offset {
-                        androidx.compose.ui.unit.IntOffset(
-                            0,
-                            if (offsetY.value == Float.MAX_VALUE) {
-                                100000
-                            } else {
-                                offsetY.value.toInt()
-                            },
-                        )
+                    .graphicsLayer {
+                        translationY = slide.value * size.height
                     }
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(Color(0xFF1B1F27))
@@ -1813,19 +1799,20 @@ fun IosBottomSheet(
                                 onVerticalDrag = { change, dragAmount ->
                                     change.consume()
                                     scope.launch {
-                                        offsetY.snapTo(
-                                            (offsetY.value + dragAmount)
-                                                .coerceAtLeast(0f),
+                                        val h = sheetHeightPx.coerceAtLeast(1f)
+                                        slide.snapTo(
+                                            (slide.value + dragAmount / h)
+                                                .coerceIn(0f, 1f),
                                         )
                                     }
                                 },
                                 onDragEnd = {
                                     val threshold = with(density) { 100.dp.toPx() }
-                                    if (offsetY.value > threshold) {
+                                    if (slide.value * sheetHeightPx > threshold) {
                                         close()
                                     } else {
                                         scope.launch {
-                                            offsetY.animateTo(
+                                            slide.animateTo(
                                                 0f,
                                                 spring(
                                                     dampingRatio = 0.9f,
@@ -1836,7 +1823,7 @@ fun IosBottomSheet(
                                     }
                                 },
                                 onDragCancel = {
-                                    scope.launch { offsetY.animateTo(0f) }
+                                    scope.launch { slide.animateTo(0f) }
                                 },
                             )
                         },
