@@ -188,20 +188,30 @@ class TdlibMoonStreamBackend(
             // racing this synchronous DownloadFile left it pending
             // 90s+ with no bytes and no retry. Empty reply -> caller
             // backs off and retries instead of hanging forever.
-            val dlRes = kotlinx.coroutines.withTimeoutOrNull(25_000) {
+            // Small requests (moon 2026-12-17 Ramayana 3.74 GB
+            // infinite loading): one synchronous 8 MB request on
+            // a slow file never finished inside the timeout, so
+            // every retry returned nothing forever. Cap each
+            // request at 1 MB; the window loops for the rest.
+            val reqLen = minOf(length, 1024 * 1024)
+            val dlRes = kotlinx.coroutines.withTimeoutOrNull(12_000) {
                 telegramManager.send(
-                    TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true),
+                    TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), true),
                 )
             }
             if (dlRes == null) {
+                // Slow, not dead: return whatever prefix already
+                // downloaded instead of nothing, so playback can
+                // start and the next request continues from there.
+                val part = telegramManager.send(
+                    TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
+                ).getOrNull()?.data
                 AppLog.w(
                     "TDLOCAL",
-                    "DownloadFile timed out msg=$messageId offset=$offset",
+                    "DownloadFile slow msg=$messageId offset=$offset, " +
+                        "partial ${part?.size ?: 0} bytes",
                 )
-                // Drop the cached file id: a stale reference can
-                // hang forever (moon 2026-12-17 Ramayana — same
-                // file downloads fine through the bot). Next
-                // retry re-fetches the message for a fresh id.
+                if (part != null && part.isNotEmpty()) return part
                 messageFileIdCache.remove(channelId to messageId)
                 return ByteArray(0)
             }
@@ -223,7 +233,7 @@ class TdlibMoonStreamBackend(
                 if (f.exists() && f.length() > offset) {
                     java.io.RandomAccessFile(f, "r").use { raf ->
                         raf.seek(offset)
-                        val bytesToRead = minOf(length.toLong(), f.length() - offset).toInt()
+                        val bytesToRead = minOf(reqLen.toLong(), f.length() - offset).toInt()
                         val buf = ByteArray(bytesToRead)
                         val read = raf.read(buf)
                         return if (read > 0) {
@@ -234,7 +244,7 @@ class TdlibMoonStreamBackend(
             }
 
             // Step 3: Fallback to TDLib's internal file cache reader
-            val readRes = telegramManager.send(TdApi.ReadFilePart(fileId, offset, length.toLong()))
+            val readRes = telegramManager.send(TdApi.ReadFilePart(fileId, offset, reqLen.toLong()))
             if (readRes.isSuccess) {
                 readRes.getOrThrow().data ?: ByteArray(0)
             } else {
