@@ -1760,7 +1760,10 @@ fun IosBottomSheet(
         onDismissRequest = { close() },
         properties = androidx.compose.ui.window.DialogProperties(
             usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false,
+            // Let the dialog window resize for the keyboard so the
+            // sheet sits above it instead of stretching full height
+            // with a dead gap (moon 2026-12-17 Add Subtitle video).
+            decorFitsSystemWindows = true,
         ),
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -1785,7 +1788,6 @@ fun IosBottomSheet(
                     }
                     .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
                     .background(Color(0xFF1B1F27))
-                    .imePadding()
                     .navigationBarsPadding(),
             ) {
                 // Grabber strip: drag down follows the finger, past
