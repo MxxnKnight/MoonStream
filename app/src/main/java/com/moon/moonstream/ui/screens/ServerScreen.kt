@@ -315,15 +315,21 @@ private fun ServerCard(on: Boolean, onToggle: () -> Unit) {
             if (next != uptimeSecs) uptimeSecs = next
         }
     }
-    val sheen = rememberInfiniteTransition(label = "goldSheen")
-    val sheenX by sheen.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "sheenX",
-    )
+    // Sheen only while server on (moon 2026-12-17 heat/battery):
+    // the infinite transition recomposed this card every frame even
+    // when off, keeping GPU busy on Home.
+    val sheenAnim = remember { Animatable(0.5f) }
+    LaunchedEffect(on) {
+        if (!on) {
+            sheenAnim.snapTo(0.5f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            sheenAnim.animateTo(1f, tween(3000, easing = LinearEasing))
+            sheenAnim.animateTo(0f, tween(3000, easing = LinearEasing))
+        }
+    }
+    val sheenX = sheenAnim.value
 
     // Start in the real state (moon's 2026-11-06): on a fresh composition —
     // first open or back from another screen — an already-running server
