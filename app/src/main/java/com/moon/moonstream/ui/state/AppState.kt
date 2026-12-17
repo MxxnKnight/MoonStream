@@ -139,6 +139,12 @@ object AppUiState {
         get() = "http://$currentIp:$port/manifest.json"
 
     fun toggleServer(context: Context) {
+        if (!serverOn && !com.moon.moonstream.util.isOnline(context)) {
+            com.moon.moonstream.ui.components.MsToast.show(
+                "No internet connection — server needs internet",
+            )
+            return
+        }
         if (!serverOn) {
             val ip = com.moon.moonstream.server.MoonStreamServer.getLocalIpAddress()
             currentIp = ip
@@ -146,6 +152,50 @@ object AppUiState {
         } else {
             com.moon.moonstream.server.MoonStreamServerService.stop(context)
         }
+    }
+
+    private var connectivityWatched = false
+
+    /** Offline awareness (moon 2026-12-17): toast when internet is
+     *  off at open, drops mid-use, or comes back. Library browsing
+     *  stays usable offline; only network actions are guarded. */
+    private fun watchConnectivity(context: Context) {
+        if (connectivityWatched) return
+        connectivityWatched = true
+        val appContext = context.applicationContext
+        var wasOnline = com.moon.moonstream.util.isOnline(appContext)
+        if (!wasOnline) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                com.moon.moonstream.ui.components.MsToast.show(
+                    "No internet connection — library only",
+                )
+            }, 2500)
+        }
+        try {
+            val cm = appContext.getSystemService(
+                android.net.ConnectivityManager::class.java,
+            ) ?: return
+            cm.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        if (!wasOnline) {
+                            wasOnline = true
+                            com.moon.moonstream.ui.components.MsToast.show("Back online")
+                        }
+                    }
+                    override fun onLost(network: android.net.Network) {
+                        if (wasOnline &&
+                            !com.moon.moonstream.util.isOnline(appContext)
+                        ) {
+                            wasOnline = false
+                            com.moon.moonstream.ui.components.MsToast.show(
+                                "No internet connection",
+                            )
+                        }
+                    }
+                },
+            )
+        } catch (e: Exception) { /* watcher is best effort */ }
     }
 
     private const val PREFS = "moonstream_prefs"
@@ -165,6 +215,7 @@ object AppUiState {
         cacheMaxMb = prefs.getInt("cache_max_mb", 2048).coerceAtLeast(0)
         playerBufferS = prefs.getInt("player_buffer_s", 50).coerceIn(10, 300)
         currentIp = com.moon.moonstream.server.MoonStreamServer.getLocalIpAddress()
+        watchConnectivity(context)
         if (logLines.isEmpty()) {
             seedFakeLogs()
         }

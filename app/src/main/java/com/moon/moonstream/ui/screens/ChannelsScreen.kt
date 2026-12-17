@@ -339,6 +339,10 @@ fun ChannelsScreen(
     }
 
     fun scanAll() {
+        if (!com.moon.moonstream.util.isOnline(context)) {
+            MsToast.show("No internet connection — cannot scan")
+            return
+        }
         val targets = channels.map {
             ScanTarget(it.id, it.title, it.isAnime, it.manualOnly)
         }

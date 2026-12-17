@@ -450,6 +450,10 @@ fun DetailScreen(
      *  (moon's pick 2026-11-06 — no prompt box).
      *  0.15.0: plays via tdfile:// when the DB knows the size — no server needed. */
     fun playInApp(file: StreamFileEntity) {
+        if (!com.moon.moonstream.util.isOnline(context)) {
+            MsToast.show("No internet connection — cannot play")
+            return
+        }
         // Split file (.001, .002, … — moon's 2026-11-15): always play
         // from part 1, so the resume position and watch row live on one
         // file. The player joins the parts either way.
