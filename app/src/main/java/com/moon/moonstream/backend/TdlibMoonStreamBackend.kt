@@ -170,7 +170,22 @@ class TdlibMoonStreamBackend(
             if (fileId == 0) return ByteArray(0)
 
             // Step 1: Trigger download of the required chunk range synchronously
-            val dlRes = telegramManager.send(TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true))
+            // Timeout (moon 2026-12-17 Ramayana log): a warmer cancel
+            // racing this synchronous DownloadFile left it pending
+            // 90s+ with no bytes and no retry. Empty reply -> caller
+            // backs off and retries instead of hanging forever.
+            val dlRes = kotlinx.coroutines.withTimeoutOrNull(25_000) {
+                telegramManager.send(
+                    TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true),
+                )
+            }
+            if (dlRes == null) {
+                AppLog.w(
+                    "TDLOCAL",
+                    "DownloadFile timed out msg=$messageId offset=$offset",
+                )
+                return ByteArray(0)
+            }
             val localFile = if (dlRes.isSuccess) dlRes.getOrThrow().local else null
 
             // Step 2: If file is locally available on disk, read directly with RandomAccessFile (fastest)
