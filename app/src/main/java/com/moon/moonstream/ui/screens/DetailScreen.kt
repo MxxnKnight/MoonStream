@@ -221,6 +221,52 @@ fun DetailScreen(
 
     var fixMode by remember { mutableStateOf<FixMode?>(null) }
     var fixFile by remember { mutableStateOf<StreamFileEntity?>(null) }
+    // Subtitle delete (moon 2026-12-17): popup like file delete —
+    // move to unmatched (unlinked pool), delete, or cancel.
+    subToDelete?.let { sub ->
+        IosDialog(
+            onDismiss = { subToDelete = null },
+            title = "Delete subtitle",
+            buttons = listOf(
+                IosSheetButton(
+                    label = "Move to unmatched",
+                    onClick = {
+                        scope.launch {
+                            db.subtitleDao().unlink(sub.id)
+                            MsToast.show("Moved to unmatched")
+                        }
+                        subToDelete = null
+                    },
+                ),
+                IosSheetButton(
+                    label = "Delete permanently",
+                    isDestructive = true,
+                    onClick = {
+                        scope.launch {
+                            db.subtitleDao().delete(sub.id)
+                            MsToast.show("Subtitle removed")
+                        }
+                        subToDelete = null
+                    },
+                ),
+                IosSheetButton(
+                    label = "Cancel",
+                    onClick = { subToDelete = null },
+                ),
+            ),
+            content = {
+                Text(
+                    text = sub.fileName,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MsColors.TextSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
+            },
+        )
+    }
+
     // Manual episode assignment dialog (moon's pick 2026-11-02).
     var setEpisodeFile by remember { mutableStateOf<StreamFileEntity?>(null) }
     var showAddStream by remember { mutableStateOf(false) }
@@ -233,6 +279,7 @@ fun DetailScreen(
     // "Move to" sheet + file-delete dialog (moon's 2026-11-15).
     var showMoveSheet by remember { mutableStateOf(false) }
     var fileToDelete by remember { mutableStateOf<StreamFileEntity?>(null) }
+    var subToDelete by remember { mutableStateOf<SubtitleFileEntity?>(null) }
     // Instant play (moon's 2026-11-19): file ids already warmed this
     // Detail open, so a files re-emission never re-warms the same file.
     // Plain set, not state — nothing on screen reads it.
@@ -1281,12 +1328,7 @@ fun DetailScreen(
                     onDelete = { fileToDelete = it },
                     onFixFile = { fixFile = it; fixMode = FixMode.FIX_FILE },
                     onOpenExternal = { playExternal(it) },
-                    onUnlinkSub = { sub ->
-                        scope.launch {
-                            db.subtitleDao().delete(sub.id)
-                            MsToast.show("Subtitle removed")
-                        }
-                    },
+                    onUnlinkSub = { sub -> subToDelete = sub },
                     watchedAt = watchedAt,
                     watchList = watchList,
                     onSetEpisode = { setEpisodeFile = it },
@@ -1385,12 +1427,7 @@ fun DetailScreen(
                     // attached subtitles that carried a parsed episode
                     // number, so they couldn't be seen or deleted.
                     subs = subtitles,
-                    onUnlink = { sub ->
-                        scope.launch {
-                            db.subtitleDao().delete(sub.id)
-                            MsToast.show("Subtitle removed")
-                        }
-                    },
+                    onUnlink = { sub -> subToDelete = sub },
                 )
             }
 
@@ -1420,12 +1457,7 @@ fun DetailScreen(
                         sub = sub,
                         actionLabel = "Attach",
                         onAction = { attachSub = sub },
-                        onDelete = {
-                            scope.launch {
-                                db.subtitleDao().delete(sub.id)
-                                MsToast.show("Subtitle removed")
-                            }
-                        },
+                        onDelete = { subToDelete = sub },
                     )
                 }
             }

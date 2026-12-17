@@ -479,6 +479,10 @@ interface SubtitleDao {
     @Query("DELETE FROM subtitle_files WHERE id = :id")
     suspend fun delete(id: Long)
 
+    /** Move to unmatched: back to the unlinked pool (mediaId NULL). */
+    @Query("UPDATE subtitle_files SET mediaId = NULL WHERE id = :id")
+    suspend fun unlink(id: Long)
+
     /** Media ids having at least one linked subtitle. */
     @Query("SELECT DISTINCT mediaId FROM subtitle_files WHERE mediaId IS NOT NULL")
     suspend fun mediaIdsWithSubtitles(): List<Long>
