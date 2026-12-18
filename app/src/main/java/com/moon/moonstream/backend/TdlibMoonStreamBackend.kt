@@ -157,7 +157,7 @@ class TdlibMoonStreamBackend(
     private val messageFileIdCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
 
     private companion object {
-        const val DOWNLOAD_WAIT_TIMEOUT_MS = 8_000L
+        const val DOWNLOAD_WAIT_TIMEOUT_MS = 25_000L
         const val PREFIX_POLL_MS = 100L
     }
 
@@ -315,24 +315,15 @@ class TdlibMoonStreamBackend(
         want: Long,
     ): Long {
         val startedAt = SystemClock.elapsedRealtime()
-        var lastProgressAt = startedAt
         var best = downloadedPrefixSize(fileId, offset).coerceAtLeast(0L)
         var prefixErrors = 0
         while (best < want) {
-            // Adaptive wait (moon 2026-12-18): bytes arriving
-            // extends the wait up to 25s; no progress gives up
-            // at 8s so the tail reader is not blocked.
-            val now = SystemClock.elapsedRealtime()
-            if (now - lastProgressAt >= DOWNLOAD_WAIT_TIMEOUT_MS) break
-            if (now - startedAt >= 25_000L) break
+            if (SystemClock.elapsedRealtime() - startedAt >= DOWNLOAD_WAIT_TIMEOUT_MS) break
             delay(PREFIX_POLL_MS)
             val prefix = downloadedPrefixSize(fileId, offset)
             if (prefix >= 0L) {
                 prefixErrors = 0
-                if (prefix > best) {
-                    best = prefix
-                    lastProgressAt = SystemClock.elapsedRealtime()
-                }
+                if (prefix > best) best = prefix
             } else {
                 prefixErrors++
                 if (prefixErrors >= 3) break
