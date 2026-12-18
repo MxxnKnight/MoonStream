@@ -26,7 +26,7 @@ private class ElasticOverscrollEffect(
 ) : OverscrollEffect {
     val offsetX = Animatable(0f)
     override val isInProgress: Boolean get() = offsetX.value != 0f
-    override val effectModifier: Modifier = Modifier
+    override val effectModifier: Modifier = Modifier.graphicsLayer { translationX = offsetX.value }
 
     override fun applyToScroll(
         delta: Offset,
@@ -58,7 +58,5 @@ private class ElasticOverscrollEffect(
 fun Modifier.elasticRow(): Modifier = composed {
     val scope = rememberCoroutineScope()
     val effect = remember { ElasticOverscrollEffect(scope) }
-    this
-        .overscroll(effect)
-        .graphicsLayer { translationX = effect.offsetX.value }
+    this.overscroll(effect)
 }
