@@ -2,61 +2,58 @@ package com.moon.moonstream.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.OverscrollEffect
-import androidx.compose.foundation.overscroll
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Velocity
 import kotlinx.coroutines.launch
 
 /**
- * Elastic overscroll / rubber band (moon 2026-12-18): dragging a
- * row past its end moves the cards a little with resistance and
- * springs back on release — no stretch.
+ * Elastic overscroll (moon 2026-12-19): dragging a row past its
+ * end moves the whole row in the drag direction with resistance
+ * and springs back — posters never stretch. Manual nested-scroll
+ * because the platform overscroll effect stretched instead.
  */
-@OptIn(ExperimentalFoundationApi::class)
-private class ElasticOverscrollEffect(
-    private val scope: kotlinx.coroutines.CoroutineScope,
-) : OverscrollEffect {
-    val offsetX = Animatable(0f)
-    override val isInProgress: Boolean get() = offsetX.value != 0f
-    override val effectModifier: Modifier = Modifier.graphicsLayer { translationX = offsetX.value }
-
-    override fun applyToScroll(
-        delta: Offset,
-        source: NestedScrollSource,
-        performScroll: (Offset) -> Offset,
-    ): Offset {
-        val consumed = performScroll(delta)
-        val leftover = delta.x - consumed.x
-        if (leftover != 0f && source == NestedScrollSource.UserInput) {
-            val target = (offsetX.value + leftover * 0.35f).coerceIn(-90f, 90f)
-            if (kotlin.math.abs(target - offsetX.value) > 2f) {
-                scope.launch { offsetX.snapTo(target) }
-            }
-            return Offset(delta.x, consumed.y)
-        }
-        if (offsetX.value != 0f && source == NestedScrollSource.UserInput) {
-            scope.launch { offsetX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f)) }
-        }
-        return consumed
-    }
-
-    override suspend fun applyToFling(velocity: Velocity, performFling: suspend (Velocity) -> Velocity) {
-        performFling(velocity)
-        offsetX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f))
-    }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
 fun Modifier.elasticRow(): Modifier = composed {
     val scope = rememberCoroutineScope()
-    val effect = remember { ElasticOverscrollEffect(scope) }
-    this.overscroll(effect)
+    val offsetX = remember { Animatable(0f) }
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                if (source == NestedScrollSource.UserInput && available.x != 0f) {
+                    val target = (offsetX.value + available.x * 0.4f).coerceIn(-110f, 110f)
+                    scope.launch { offsetX.snapTo(target) }
+                    return Offset(available.x, 0f)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (offsetX.value != 0f && source == NestedScrollSource.UserInput) {
+                    scope.launch {
+                        offsetX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f))
+                    }
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                offsetX.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 500f))
+                return Velocity.Zero
+            }
+        }
+    }
+    this
+        .nestedScroll(connection)
+        .graphicsLayer { translationX = offsetX.value }
 }

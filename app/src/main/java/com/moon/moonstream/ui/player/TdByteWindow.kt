@@ -375,6 +375,10 @@ internal class TdByteWindow(
         if (have(index)) return
         try {
             readerWaiting = true
+            // Tail/head reader wins (moon 2026-12-19): cancel
+            // prefetch so it cannot queue ahead on the mutex.
+            prefetchJob?.cancel()
+            prefetchJob = null
             runBlocking {
                 withTimeout(READ_TIMEOUT_MS) {
                     mutex.withLock {
@@ -388,7 +392,7 @@ internal class TdByteWindow(
                         // batches on this same mutex. The following
                         // chunks land on disk with the first, so
                         // playback starts after a single round-trip.
-                        if (!have(index)) downloadRange(index, adaptiveBatchChunks())
+                        if (!have(index)) downloadRange(index, if (index * 1048576L >= fileSize - 2097152L) 1 else adaptiveBatchChunks())
                     }
                 }
             }

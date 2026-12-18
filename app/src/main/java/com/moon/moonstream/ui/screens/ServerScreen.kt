@@ -163,17 +163,9 @@ fun ServerScreen(
 
     // Restore scroll after rows load (moon 2026-12-18): content
     // height is small on first frame, clamping scroll to top.
-    LaunchedEffect(Unit) {
-        val target = HomeScrollState.saved
-        if (target > 0) {
-            delay(50)
-            HomeScrollState.state.scrollTo(target)
-            delay(250)
-            HomeScrollState.state.scrollTo(target)
-        }
-    }
+    val homeScroll = remember { androidx.compose.foundation.ScrollState(HomeScrollState.saved) }
     DisposableEffect(Unit) {
-        onDispose { HomeScrollState.saved = HomeScrollState.state.value }
+        onDispose { HomeScrollState.saved = homeScroll.value }
     }
 
     val onToggle = {
@@ -195,7 +187,7 @@ fun ServerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MsColors.Bg)
-            .verticalScroll(HomeScrollState.state)
+            .verticalScroll(homeScroll)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
