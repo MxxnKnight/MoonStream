@@ -846,6 +846,10 @@ private fun PosterCell(
                 val scope = rememberCoroutineScope()
                 val saved by db.watchlistDao().observeIsInWatchlist(item.id)
                     .collectAsState(initial = WatchLaterCache.ids.contains(item.id))
+                LaunchedEffect(saved) {
+                    if (saved) WatchLaterCache.ids.add(item.id)
+                    else WatchLaterCache.ids.remove(item.id)
+                }
                 val bg by androidx.compose.animation.animateColorAsState(
                     targetValue = if (saved) MsColors.Accent
                     else Color.Black.copy(alpha = 0.45f),
