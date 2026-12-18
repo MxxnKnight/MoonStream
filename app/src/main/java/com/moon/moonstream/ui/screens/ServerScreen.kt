@@ -1368,12 +1368,12 @@ private fun RecentlyAddedRow(
     onOpenDetail: (Long) -> Unit,
 ) {
     val context = LocalContext.current
-    var items by remember { mutableStateOf<List<com.moon.moonstream.index.db.MediaItemEntity>>(emptyList()) }
+    var items by remember { mutableStateOf(HomeRowsCache.recent) }
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             val db = com.moon.moonstream.index.db.MsDatabase.get(context)
             val recent = db.mediaDao().listVisible().take(10)
-            withContext(Dispatchers.Main) { items = recent }
+            withContext(Dispatchers.Main) { items = recent; HomeRowsCache.recent = recent }
         }
     }
     if (items.isEmpty()) return
@@ -1643,8 +1643,9 @@ private fun ContinueWatchingRow(
     val scope = rememberCoroutineScope()
     val rows by remember(db) {
         db.watchProgressDao().observeContinueWatching()
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = HomeRowsCache.continueWatching)
 
+    LaunchedEffect(rows) { if (rows.isNotEmpty()) HomeRowsCache.continueWatching = rows }
     // Started (>10s) and not finished (<90%), newest file per show, 10 max.
     // Rows arrive playedAt DESC, so distinctBy keeps the most recent file.
     val items = remember(rows) {
@@ -1747,7 +1748,8 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
     val scope = rememberCoroutineScope()
     val items by remember(db) {
         db.watchlistDao().observeWatchlist()
-    }.collectAsState(initial = emptyList())
+    }.collectAsState(initial = HomeRowsCache.watchlist)
+    LaunchedEffect(items) { if (items.isNotEmpty()) HomeRowsCache.watchlist = items }
     if (items.isEmpty()) return
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(16.dp))
@@ -1940,4 +1942,14 @@ private fun WatchlistPoster(
 private object HomeScrollState {
     val state = androidx.compose.foundation.ScrollState(0)
     var saved = 0
+}
+
+
+// Home rows cached in memory (moon 2026-12-19): rows loading
+// one by one changed page height, clamped scroll to top and
+// flashed Watchlist first. Cached rows show instantly.
+private object HomeRowsCache {
+    var recent: List<com.moon.moonstream.index.db.MediaItemEntity> = emptyList()
+    var continueWatching: List<com.moon.moonstream.index.db.ContinueWatchingItem> = emptyList()
+    var watchlist: List<com.moon.moonstream.index.db.WatchlistItem> = emptyList()
 }
