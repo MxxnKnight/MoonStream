@@ -192,7 +192,7 @@ class MainActivity : ComponentActivity() {
 
     setContent {
         MoonStreamTheme {
-            CompositionLocalProvider(LocalRippleTheme provides NeutralRippleTheme) {
+            CompositionLocalProvider(LocalRippleTheme provides NeutralRippleTheme, androidx.compose.foundation.LocalOverscrollConfiguration provides null) {
                 MoonStreamApp(telegramManager = telegramManager)
             }
         }

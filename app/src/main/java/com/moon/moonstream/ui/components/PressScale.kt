@@ -43,7 +43,7 @@ fun Modifier.pressScale(pressedScale: Float = 0.93f): Modifier = composed {
                         // Dragging a row must not stretch the card
                         // (moon 2026-12-18): cancel scale on move.
                         val moved = (change.position - downPos!!).getDistance()
-                        pressed = moved < 8f
+                        pressed = true
                     }
                 }
             }
