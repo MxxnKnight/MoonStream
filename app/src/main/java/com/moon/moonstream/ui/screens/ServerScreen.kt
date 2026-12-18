@@ -63,6 +63,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.moon.moonstream.server.ServerTelemetry
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -177,7 +178,7 @@ fun ServerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MsColors.Bg)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) })
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1386,7 +1387,7 @@ private fun RecentlyAddedRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
@@ -1624,7 +1625,7 @@ private fun ContinueWatchingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
@@ -1712,7 +1713,7 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
