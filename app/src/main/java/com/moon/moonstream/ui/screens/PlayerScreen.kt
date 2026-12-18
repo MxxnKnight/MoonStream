@@ -4824,6 +4824,7 @@ private fun SubtitleAppearanceSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = MsColors.TextSecondary,
                 modifier = Modifier.padding(vertical = 4.dp),
+            )
             Spacer(Modifier.height(4.dp))
             // Size as a slider (moon's 2026-11-10): the
             // S/M/L buttons only gave three fixed sizes;
