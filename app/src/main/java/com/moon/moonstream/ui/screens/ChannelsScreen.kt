@@ -1145,7 +1145,8 @@ private fun ScanAllButton(onClick: () -> Unit) {
     MsOutlinePill(
         text = "Scan All Now",
         onClick = onClick,
-        fontSize = 14,
+        fontSize = 13,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
     )
 }
 
