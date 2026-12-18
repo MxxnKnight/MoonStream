@@ -263,6 +263,7 @@ data class LibraryGridItem(
     val isCustom: Boolean,
     val originalLanguage: String?,
     val isAdultTitle: Boolean,
+    val isWatched: Boolean,
 )
 
 /** Distinct season count for one library entry, for poster badges. */

@@ -25,7 +25,17 @@ interface MediaDao {
                            LIKE '%,hentai,%'
                         OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
                            LIKE '%,adult,%'
-                       THEN 1 ELSE 0 END AS isAdultTitle
+                       THEN 1 ELSE 0 END AS isAdultTitle,
+                  CASE WHEN EXISTS (
+                        SELECT 1 FROM stream_files sf
+                        WHERE sf.mediaId = media_items.id
+                      ) AND NOT EXISTS (
+                        SELECT 1 FROM stream_files sf
+                        LEFT JOIN watch_progress wp
+                          ON wp.streamFileId = sf.id
+                        WHERE sf.mediaId = media_items.id
+                          AND wp.finishedAt IS NULL
+                      ) THEN 1 ELSE 0 END AS isWatched
            FROM media_items ORDER BY id DESC""",
     )
     fun observeGridItems(): Flow<List<LibraryGridItem>>

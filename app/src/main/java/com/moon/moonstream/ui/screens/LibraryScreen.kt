@@ -811,9 +811,37 @@ private fun PosterCell(
                 }
             }
 
+            // Watched: dim + check (moon 2026-12-18). Series
+            // dims only when every file is finished.
+            if (item.isWatched && !selectMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Watched",
+                        tint = Color(0xFF111111),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
             // Watch-later button (moon 2026-12-18): plus animates
             // to a check when saved, and back when removed.
-            if (!selectMode) {
+            if (!selectMode && !item.isWatched) {
                 val db = remember { MsDatabase.get(context) }
                 val scope = rememberCoroutineScope()
                 val saved by db.watchlistDao().observeIsInWatchlist(item.id)
