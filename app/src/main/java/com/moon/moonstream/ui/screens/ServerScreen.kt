@@ -168,6 +168,8 @@ fun ServerScreen(
         if (target > 0) {
             delay(50)
             HomeScrollState.state.scrollTo(target)
+            delay(250)
+            HomeScrollState.state.scrollTo(target)
         }
     }
     DisposableEffect(Unit) {
