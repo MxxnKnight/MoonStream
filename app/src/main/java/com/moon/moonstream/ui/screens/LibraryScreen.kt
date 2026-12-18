@@ -1,5 +1,7 @@
 package com.moon.moonstream.ui.screens
 
+import com.moon.moonstream.ui.components.pressScale
+
 import android.widget.Toast
 import com.moon.moonstream.ui.components.MsToast
 import com.moon.moonstream.ui.components.IosBottomSheet
@@ -736,7 +738,9 @@ private fun PosterCell(
     }
     Column(
         // No grey ripple on poster tap (moon 2026-12-17).
-        modifier = Modifier.combinedClickable(
+        modifier = Modifier
+            .pressScale()
+            .combinedClickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onClick,

@@ -1,5 +1,7 @@
 package com.moon.moonstream.ui.screens
 
+import com.moon.moonstream.ui.components.pressScale
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -1388,7 +1390,7 @@ private fun RecentlyAddedRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
-                Column(modifier = Modifier.width(110.dp)) {
+                Column(modifier = Modifier.width(110.dp).pressScale()) {
                     Box(
                         modifier = Modifier
                             .width(110.dp)
@@ -1471,7 +1473,7 @@ private fun ContinueWatchingPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp)) {
+    Column(modifier = Modifier.width(110.dp).pressScale()) {
         Box(
             modifier = Modifier
                 .width(110.dp)
@@ -1799,7 +1801,7 @@ private fun WatchlistPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp)) {
+    Column(modifier = Modifier.width(110.dp).pressScale()) {
         Box(
             modifier = Modifier
                 .width(110.dp)
