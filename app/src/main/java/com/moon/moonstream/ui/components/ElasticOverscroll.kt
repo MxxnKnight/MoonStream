@@ -26,7 +26,7 @@ private class ElasticOverscrollEffect(
 ) : OverscrollEffect {
     val offsetX = Animatable(0f)
     override val isInProgress: Boolean get() = offsetX.value != 0f
-    override val node: Modifier.Node? = null
+    override val effectModifier: Modifier = Modifier
 
     override fun applyToScroll(
         delta: Offset,
