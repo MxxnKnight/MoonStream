@@ -37,7 +37,9 @@ private class ElasticOverscrollEffect(
         val leftover = delta.x - consumed.x
         if (leftover != 0f && source == NestedScrollSource.UserInput) {
             val target = (offsetX.value + leftover * 0.35f).coerceIn(-90f, 90f)
-            scope.launch { offsetX.snapTo(target) }
+            if (kotlin.math.abs(target - offsetX.value) > 2f) {
+                scope.launch { offsetX.snapTo(target) }
+            }
             return Offset(delta.x, consumed.y)
         }
         if (offsetX.value != 0f && source == NestedScrollSource.UserInput) {
