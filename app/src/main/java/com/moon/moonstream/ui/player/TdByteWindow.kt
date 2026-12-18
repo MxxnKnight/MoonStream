@@ -179,8 +179,10 @@ internal class TdByteWindow(
     private fun recordThroughput(bytes: Int, startedAtMs: Long) {
         if (bytes <= 0) return
         val elapsedS = (SystemClock.elapsedRealtime() - startedAtMs) / 1000.0
-        if (elapsedS <= 0.0) return
-        val sample = bytes / (1024.0 * 1024.0) / elapsedS
+        // Cached reads finish in ms and fake huge speeds
+        // (moon 2026-12-18: 22.7 MB/s while stuck).
+        if (elapsedS < 0.2) return
+        val sample = (bytes / (1024.0 * 1024.0) / elapsedS).coerceAtMost(15.0)
         throughputMbS = if (throughputMbS <= 0.0) sample
         else throughputMbS * 0.5 + sample * 0.5
     }
