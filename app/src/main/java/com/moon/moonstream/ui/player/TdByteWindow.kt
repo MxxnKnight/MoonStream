@@ -506,7 +506,7 @@ internal class TdByteWindow(
                 if (closed) return@launch
                 val first = todo[i]
                 var n = 1
-                while (i + n < todo.size && n < adaptiveBatchChunks() && todo[i + n] == first + n) n++
+                while (i + n < todo.size && n < 1 && todo[i + n] == first + n) n++
                 try {
                     // Yield to a blocked reader — but not forever. An
                     // unbounded yield starves the prefetch when the buffer
