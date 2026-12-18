@@ -206,29 +206,38 @@ class TdlibMoonStreamBackend(
             // limit 0 = keep going. Small limits auto-cancel
             // the stretch, which starved tail chunks. No
             // parallel ranges exist for one file.
-            // Back to the pre-2026-12-17 working path (moon
-            // 2026-12-18): synchronous DownloadFile for the
-            // exact range, wait for it, then read. The async
-            // limit-0 poll returned no bytes for tail chunks.
+            // Freebuff/TDLib-docs pattern (2026-12-18): async
+            // bounded DownloadFile, wait until the downloaded
+            // prefix at this offset covers the request, then
+            // read only ready bytes. Synchronous + coroutine
+            // timeout left TDLib requests pending and cut
+            // slow tail chunks off at 25s.
             val started = System.currentTimeMillis()
-            val sync = kotlinx.coroutines.withTimeoutOrNull(25_000) {
-                telegramManager.send(
-                    TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), true),
-                )
-            }
-            if (sync != null && sync.isSuccess) {
-                val part = telegramManager.send(
-                    TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
-                ).getOrNull()?.data
-                if (part != null && part.isNotEmpty()) {
-                    val elapsed = System.currentTimeMillis() - started
-                    adaptiveReqBytes[key] = if (elapsed <= 800 && part.size >= reqLen) {
-                        minOf(reqLen * 2, 8 * 1024 * 1024)
-                    } else {
-                        maxOf(reqLen / 2, 512 * 1024)
+            telegramManager.send(
+                TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), false),
+            )
+            var waited = 0
+            while (waited < 30_000) {
+                val ready = telegramManager.send(
+                    TdApi.GetFileDownloadedPrefixSize(fileId, offset),
+                ).getOrNull()?.size ?: 0L
+                if (ready >= reqLen || ready >= 64 * 1024) {
+                    val count = minOf(ready, reqLen.toLong())
+                    val part = telegramManager.send(
+                        TdApi.ReadFilePart(fileId, offset, count),
+                    ).getOrNull()?.data
+                    if (part != null && part.isNotEmpty()) {
+                        val elapsed = System.currentTimeMillis() - started
+                        adaptiveReqBytes[key] = if (elapsed <= 800 && part.size >= reqLen) {
+                            minOf(reqLen * 2, 8 * 1024 * 1024)
+                        } else {
+                            maxOf(reqLen / 2, 512 * 1024)
+                        }
+                        return part
                     }
-                    return part
                 }
+                kotlinx.coroutines.delay(300)
+                waited += 300
             }
             AppLog.w(
                 "TDLOCAL",
