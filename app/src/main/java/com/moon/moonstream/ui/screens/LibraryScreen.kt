@@ -383,7 +383,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                 modifier = Modifier.padding(start = 20.dp, top = 12.dp, end = 20.dp),
             )
             Text(
-                "$animatedTitles titles · $animatedStreams streams indexed",
+                "${allItems.size} titles · $totalStreams streams indexed",
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = Redaction35),
                 color = MsColors.TextSecondary,
                 modifier = Modifier.padding(start = 20.dp, top = 2.dp, end = 20.dp, bottom = 8.dp),
