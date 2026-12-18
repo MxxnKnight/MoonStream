@@ -178,7 +178,7 @@ fun ServerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MsColors.Bg)
-            .verticalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) })
+            .verticalScroll(HomeScrollState.state)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1391,7 +1391,7 @@ private fun RecentlyAddedRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
-                Column(modifier = Modifier.width(128.dp).pressScale()) {
+                Column(modifier = Modifier.width(128.dp)) {
                     Box(
                         modifier = Modifier
                             .width(128.dp)
@@ -1474,7 +1474,7 @@ private fun ContinueWatchingPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(128.dp).pressScale()) {
+    Column(modifier = Modifier.width(128.dp)) {
         Box(
             modifier = Modifier
                 .width(128.dp)
@@ -1832,7 +1832,7 @@ private fun WatchlistPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(128.dp).pressScale()) {
+    Column(modifier = Modifier.width(128.dp)) {
         Box(
             modifier = Modifier
                 .width(128.dp)
@@ -1913,4 +1913,12 @@ private fun WatchlistPoster(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+
+// Home scroll survives Detail round-trip (moon 2026-12-18):
+// rememberSaveable reset because the screen is recreated by
+// hand-rolled navigation, so keep the state in a holder.
+private object HomeScrollState {
+    val state = androidx.compose.foundation.ScrollState(0)
 }
