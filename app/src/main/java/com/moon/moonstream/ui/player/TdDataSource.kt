@@ -9,7 +9,6 @@ import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.TransferListener
-import com.moon.moonstream.cache.TdStreamCache
 import com.moon.moonstream.index.parse.SplitFiles
 import com.moon.moonstream.index.parse.ZipStream
 import com.moon.moonstream.util.AppLog
@@ -257,9 +256,11 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
         aheadLength = 0
         zipOffset = 0L
 
+        // A DataSource should be closed before open is called again. Release
+        // any old windows defensively so active reference counts stay balanced.
+        windows.forEach { w -> runCatching { w.release() } }
         val size = parsed.fileSize
         val parts = parsed.parts
-        parts.forEach { TdStreamCache.markActive(it.channelId, it.messageId) }
         windows = parts.map { TdByteWindow(context, it.channelId, it.messageId, it.size) }
         this.parts = parts
         partStarts = LongArray(parts.size).also { arr ->

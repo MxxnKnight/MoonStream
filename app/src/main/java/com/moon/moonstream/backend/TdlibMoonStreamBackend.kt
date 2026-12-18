@@ -1,13 +1,17 @@
 package com.moon.moonstream.backend
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
+import com.moon.moonstream.cache.TdFileCoordinator
 import com.moon.moonstream.tdlib.AuthState
 import com.moon.moonstream.tdlib.TelegramManager
 import com.moon.moonstream.util.AppLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -152,80 +156,186 @@ class TdlibMoonStreamBackend(
     // channels, so a messageId-only key returns the wrong file.
     private val messageFileIdCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
 
+    private companion object {
+        const val DOWNLOAD_WAIT_TIMEOUT_MS = 25_000L
+        const val PREFIX_POLL_MS = 100L
+    }
+
     override suspend fun readFileRange(
         channelId: Long,
         messageId: Long,
         offset: Long,
         length: Int
     ): ByteArray {
-        if (length <= 0) return ByteArray(0)
+        if (length <= 0 || offset < 0L) return ByteArray(0)
         return try {
-            val fileId = messageFileIdCache[channelId to messageId]
-                ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
-                    .also { if (it != 0) messageFileIdCache[channelId to messageId] = it }
-            if (fileId == 0) return ByteArray(0)
-
-            // Step 1: Trigger download of the required chunk range synchronously
-            // Timeout (moon 2026-12-17 Ramayana log): a warmer cancel
-            // racing this synchronous DownloadFile left it pending
-            // 90s+ with no bytes and no retry. Empty reply -> caller
-            // backs off and retries instead of hanging forever.
-            val dlRes = kotlinx.coroutines.withTimeoutOrNull(25_000) {
-                telegramManager.send(
-                    TdApi.DownloadFile(fileId, 32, offset, length.toLong(), true),
-                )
+            TdFileCoordinator.withFileLock(channelId, messageId) {
+                readFileRangeLocked(channelId, messageId, offset, length)
             }
-            if (dlRes == null) {
-                AppLog.w(
-                    "TDLOCAL",
-                    "DownloadFile timed out msg=$messageId offset=$offset",
-                )
-                // Drop the cached file id: a stale reference can
-                // hang forever (moon 2026-12-17 Ramayana — same
-                // file downloads fine through the bot). Next
-                // retry re-fetches the message for a fresh id.
-                messageFileIdCache.remove(channelId to messageId)
-                return ByteArray(0)
-            }
-            if (dlRes.isFailure) {
-                AppLog.w(
-                    "TDLOCAL",
-                    "DownloadFile failed msg=$messageId offset=$offset: " +
-                        "${dlRes.exceptionOrNull()?.message}",
-                )
-                messageFileIdCache.remove(channelId to messageId)
-                return ByteArray(0)
-            }
-            val localFile = if (dlRes.isSuccess) dlRes.getOrThrow().local else null
-
-            // Step 2: If file is locally available on disk, read directly with RandomAccessFile (fastest)
-            val path = localFile?.path
-            if (!path.isNullOrBlank()) {
-                val f = java.io.File(path)
-                if (f.exists() && f.length() > offset) {
-                    java.io.RandomAccessFile(f, "r").use { raf ->
-                        raf.seek(offset)
-                        val bytesToRead = minOf(length.toLong(), f.length() - offset).toInt()
-                        val buf = ByteArray(bytesToRead)
-                        val read = raf.read(buf)
-                        return if (read > 0) {
-                            if (read == buf.size) buf else buf.copyOf(read)
-                        } else ByteArray(0)
-                    }
-                }
-            }
-
-            // Step 3: Fallback to TDLib's internal file cache reader
-            val readRes = telegramManager.send(TdApi.ReadFilePart(fileId, offset, length.toLong()))
-            if (readRes.isSuccess) {
-                readRes.getOrThrow().data ?: ByteArray(0)
-            } else {
-                ByteArray(0)
-            }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("TdlibBackend", "readFileRange error for msg=${messageId} offset=${offset} length=${length}", e)
             ByteArray(0)
         }
+    }
+
+    /**
+     * Reads one range while holding the shared per-file lock.
+     *
+     * TDLib has one download window per file. Send an asynchronous
+     * DownloadFile with a limit clamped to the file end, wait until
+     * GetFileDownloadedPrefixSize reports the range, then read only that
+     * prefix. Never read past the prefix from a sparse local file.
+     */
+    private suspend fun readFileRangeLocked(
+        channelId: Long,
+        messageId: Long,
+        offset: Long,
+        length: Int,
+    ): ByteArray {
+        val key = channelId to messageId
+        val fileId = messageFileIdCache[key]
+            ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
+                .also { if (it != 0) messageFileIdCache[key] = it }
+        if (fileId == 0) return ByteArray(0)
+
+        val initialRes = telegramManager.send(TdApi.GetFile(fileId))
+        if (initialRes.isFailure) {
+            AppLog.w(
+                "TDLOCAL",
+                "GetFile failed msg=$messageId fileId=$fileId: " +
+                    "${initialRes.exceptionOrNull()?.message}",
+            )
+            messageFileIdCache.remove(key)
+            return ByteArray(0)
+        }
+        var latestFile = initialRes.getOrThrow()
+        val totalSize = latestFile.size
+        if (totalSize > 0L && offset >= totalSize) return ByteArray(0)
+        val remaining = if (totalSize > 0L) totalSize - offset else Long.MAX_VALUE
+        val wantLong = minOf(length.toLong(), remaining)
+        if (wantLong <= 0L) return ByteArray(0)
+
+        var available = downloadedPrefixSize(fileId, offset).coerceAtLeast(0L)
+        if (available < wantLong) {
+            // Asynchronous request: TDLib returns at once and downloads the
+            // range in its single window for this file. A coroutine timeout
+            // must not leave a synchronous TDLib request pending.
+            val dlRes = telegramManager.send(
+                TdApi.DownloadFile(fileId, 32, offset, wantLong, false),
+            )
+            if (dlRes.isFailure) {
+                AppLog.w(
+                    "TDLOCAL",
+                    "DownloadFile failed msg=$messageId offset=$offset limit=$wantLong: " +
+                        "${dlRes.exceptionOrNull()?.message}",
+                )
+                messageFileIdCache.remove(key)
+                return ByteArray(0)
+            }
+            latestFile = dlRes.getOrThrow()
+            val got = awaitDownloadedPrefix(fileId, offset, wantLong)
+            if (got > available) available = got
+        }
+
+        if (available <= 0L) {
+            AppLog.w(
+                "TDLOCAL",
+                "no downloaded prefix msg=$messageId offset=$offset want=$wantLong",
+            )
+            messageFileIdCache.remove(key)
+            return ByteArray(0)
+        }
+
+        // Refresh local path and size after the download. The first GetFile
+        // may have no path yet, and TDLib renames a partial file when complete.
+        val freshRes = telegramManager.send(TdApi.GetFile(fileId))
+        val freshFile = if (freshRes.isSuccess) freshRes.getOrThrow() else latestFile
+        val sizeNow = if (freshFile.size > 0L) freshFile.size else totalSize
+        val maxBySize = if (sizeNow > 0L) (sizeNow - offset).coerceAtLeast(0L) else available
+        val toRead = minOf(wantLong, available, maxBySize).toInt()
+        if (toRead <= 0) return ByteArray(0)
+
+        val localPath = freshFile.local?.path
+        if (!localPath.isNullOrBlank()) {
+            val localFile = java.io.File(localPath)
+            if (localFile.exists() && localFile.isFile && localFile.length() > offset) {
+                // Only read bytes covered by the downloaded prefix. A partial
+                // TDLib file is sparse; reading past this prefix returns holes.
+                val diskBytes = minOf(toRead.toLong(), localFile.length() - offset).toInt()
+                if (diskBytes > 0) {
+                    try {
+                        java.io.RandomAccessFile(localFile, "r").use { raf ->
+                            raf.seek(offset)
+                            val buf = ByteArray(diskBytes)
+                            var read = 0
+                            while (read < buf.size) {
+                                val n = raf.read(buf, read, buf.size - read)
+                                if (n <= 0) break
+                                read += n
+                            }
+                            if (read > 0) {
+                                return if (read == buf.size) buf else buf.copyOf(read)
+                            }
+                        }
+                    } catch (e: Exception) {
+                        AppLog.w(
+                            "TDLOCAL",
+                            "local read failed msg=$messageId offset=$offset: ${e.message}",
+                        )
+                    }
+                }
+            }
+        }
+
+        // Fallback to TDLib's cache reader. Pass only the ready prefix so
+        // ReadFilePart does not fail with "not enough downloaded bytes".
+        val readRes = telegramManager.send(TdApi.ReadFilePart(fileId, offset, toRead.toLong()))
+        return if (readRes.isSuccess) {
+            readRes.getOrThrow().data ?: ByteArray(0)
+        } else {
+            AppLog.w(
+                "TDLOCAL",
+                "ReadFilePart failed msg=$messageId offset=$offset count=$toRead: " +
+                    "${readRes.exceptionOrNull()?.message}",
+            )
+            ByteArray(0)
+        }
+    }
+
+    private suspend fun downloadedPrefixSize(fileId: Int, offset: Long): Long {
+        val res = telegramManager.send(TdApi.GetFileDownloadedPrefixSize(fileId, offset))
+        return if (res.isSuccess) res.getOrThrow().size.coerceAtLeast(0L) else -1L
+    }
+
+    private suspend fun awaitDownloadedPrefix(
+        fileId: Int,
+        offset: Long,
+        want: Long,
+    ): Long {
+        val startedAt = SystemClock.elapsedRealtime()
+        var best = downloadedPrefixSize(fileId, offset).coerceAtLeast(0L)
+        var prefixErrors = 0
+        while (best < want) {
+            if (SystemClock.elapsedRealtime() - startedAt >= DOWNLOAD_WAIT_TIMEOUT_MS) break
+            delay(PREFIX_POLL_MS)
+            val prefix = downloadedPrefixSize(fileId, offset)
+            if (prefix >= 0L) {
+                prefixErrors = 0
+                if (prefix > best) best = prefix
+            } else {
+                prefixErrors++
+                if (prefixErrors >= 3) break
+            }
+        }
+        if (best < want) {
+            AppLog.w(
+                "TDLOCAL",
+                "DownloadFile wait ended fileId=$fileId offset=$offset got=$best want=$want",
+            )
+        }
+        return best
     }
 
     /**

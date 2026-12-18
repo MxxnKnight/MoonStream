@@ -3,6 +3,8 @@ package com.moon.moonstream.cache
 import android.content.Context
 import com.moon.moonstream.util.AppLog
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * On-disk home of the in-app player's byte window (`tdfile://` DataSource).
@@ -25,8 +27,9 @@ object TdStreamCache {
 
     private const val ROOT = "tdstream"
 
-    /** Playbacks currently holding a window; their folder is never cleared. */
-    private val active = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+    /** Playback windows currently holding a folder, with a reference count
+     *  so one window closing never clears another's flag. */
+    private val active = ConcurrentHashMap<String, AtomicInteger>()
 
     /** Folders warmed for instant play but not yet played; swept the
      *  moment the Detail page closes (player close is the backstop),
@@ -47,15 +50,24 @@ object TdStreamCache {
         File(root(context), key(channelId, messageId)).apply { mkdirs() }
 
     fun markActive(channelId: Long, messageId: Long) {
-        active.add(key(channelId, messageId))
+        val k = key(channelId, messageId)
+        // Add active first, then clear the one-shot claim, so the warmer
+        // never sees a gap with neither flag set.
+        active.compute(k) { _, count ->
+            (count ?: AtomicInteger(0)).apply { incrementAndGet() }
+        }
+        playClaimed.remove(k)
     }
 
     fun markInactive(channelId: Long, messageId: Long) {
-        active.remove(key(channelId, messageId))
+        val k = key(channelId, messageId)
+        active.computeIfPresent(k) { _, count ->
+            if (count.decrementAndGet() <= 0) null else count
+        }
     }
 
     fun isActive(channelId: Long, messageId: Long): Boolean =
-        active.contains(key(channelId, messageId))
+        (active[key(channelId, messageId)]?.get() ?: 0) > 0
 
     /** Remember a folder as warmed for instant play (swept by [clearWarmed]). */
     fun markWarmed(channelId: Long, messageId: Long) {
@@ -91,7 +103,7 @@ object TdStreamCache {
     fun clear(context: Context): Long {
         val root = root(context)
         val before = dirSize(root)
-        val inUse = synchronized(active) { active.toSet() }
+        val inUse = active.keys.toSet()
         var folders = 0
         root.listFiles()?.forEach { dir ->
             if (!inUse.contains(dir.name)) {
@@ -122,7 +134,7 @@ object TdStreamCache {
      */
     fun clearWarmed(context: Context): Long {
         val root = root(context)
-        val inUse = synchronized(active) { active.toSet() }
+        val inUse = active.keys.toSet()
         val todo = synchronized(warmed) { warmed.toSet() }
         var freed = 0L
         var folders = 0
