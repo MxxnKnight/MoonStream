@@ -1511,28 +1511,9 @@ private fun ContinueWatchingPoster(
                     )
                 }
             }
-            // SxxExx chip, top-left of the poster (moon's design
-            // 2026-11-04; it used to be a grey line under the
-            // title, where it was easy to miss).
-            val ep = w.episodeLabel
-            if (!ep.isNullOrBlank()) {
-                Text(
-                    ep,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-            }
-            // Progress line at the bottom of the poster. Track is
-            // white 0.30 alpha so it's visible on dark posters
-            // (moon's 2026-11-05: black track was invisible).
-            // 4dp thick, accent fill shows watched fraction.
+            // Continue Watching poster (moon 2026-12-18, style C):
+            // bottom gradient, episode/Resume, time left + percent,
+            // white progress bar.
             val progress = if (w.durationMs > 0L) {
                 (w.positionMs.toFloat() / w.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
@@ -1540,16 +1521,55 @@ private fun ContinueWatchingPoster(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.30f)),
+                    .fillMaxHeight(0.55f)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(10.dp),
             ) {
-                if (progress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(MsColors.Accent),
-                    )
+                Text(
+                    w.episodeLabel?.takeIf { it.isNotBlank() } ?: "Resume",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                )
+                val leftMs = (w.durationMs - w.positionMs).coerceAtLeast(0L)
+                val leftMin = (leftMs / 60000L).toInt()
+                Text(
+                    when {
+                        w.durationMs <= 0L -> ""
+                        leftMin >= 60 -> "${leftMin / 60}h ${leftMin % 60}m left · ${(progress * 100).toInt()}%"
+                        else -> "$leftMin min left · ${(progress * 100).toInt()}%"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(7.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.3f)),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(Color.White),
+                        )
+                    }
                 }
             }
         }
