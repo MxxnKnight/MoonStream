@@ -846,25 +846,26 @@ private fun PosterCell(
             }
 
             if ((item.type == "series" || item.type == "anime") && item.episodeCount > 0) {
-                // Top-left: the bottom placement covered the title on artwork.
+                // Bottom-right glass pill, minimal text (moon
+                // 2026-12-18): poster titles sit bottom-left/center.
                 Box(
                     modifier = Modifier
-                        .align(Alignment.TopStart)
+                        .align(Alignment.BottomEnd)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF6B21A8).copy(alpha = 0.9f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         if (seasonCount > 0) {
-                            "${seasonCount}S • ${item.episodeCount} EPS"
+                            "S$seasonCount · E${item.episodeCount}"
                         } else {
-                            "${item.episodeCount} EPS"
+                            "E${item.episodeCount}"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                     )
                 }
             }
