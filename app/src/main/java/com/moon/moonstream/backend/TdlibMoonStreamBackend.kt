@@ -201,8 +201,13 @@ class TdlibMoonStreamBackend(
             // files shrink so first bytes still arrive.
             val key = channelId to messageId
             val reqLen = minOf(length, adaptiveReqBytes[key] ?: (2 * 1024 * 1024))
+            // TDLib docs (checked 2026-12-18): one contiguous
+            // download stretch per file; a new offset moves it,
+            // limit 0 = keep going. Small limits auto-cancel
+            // the stretch, which starved tail chunks. No
+            // parallel ranges exist for one file.
             telegramManager.send(
-                TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), false),
+                TdApi.DownloadFile(fileId, 32, offset, 0L, false),
             )
             var waited = 0
             while (waited < 12_000) {
