@@ -791,7 +791,7 @@ private fun PosterCell(
                 // 2026-12-18): poster titles sit bottom-left/center.
                 Box(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
+                        .align(Alignment.TopStart)
                         .padding(8.dp)
                         .clip(RoundedCornerShape(99.dp))
                         .background(Color.Black.copy(alpha = 0.55f))
