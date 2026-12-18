@@ -307,7 +307,11 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
 
     // Detail belongs to the Library tab; Create belongs to Channels; Logs to Settings.
     val selectedTab = when (current) {
-        is AppScreen.Detail -> AppScreen.Library
+        // Detail keeps the tab it was opened from (moon
+        // 2026-12-18): Home entry keeps pill on Home.
+        is AppScreen.Detail -> backStack.dropLast(1).lastOrNull()
+            ?.takeIf { it == AppScreen.Server || it == AppScreen.Library }
+            ?: AppScreen.Library
         is AppScreen.Create -> AppScreen.Channels
         AppScreen.Logs -> AppScreen.Settings
         else -> current
