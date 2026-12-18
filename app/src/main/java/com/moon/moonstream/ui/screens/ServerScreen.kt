@@ -159,6 +159,22 @@ fun ServerScreen(
         }
     }
 
+    // Restore scroll after rows load (moon 2026-12-18): content
+    // height is small on first frame, clamping scroll to top.
+    LaunchedEffect(Unit) {
+        val target = HomeScrollState.saved
+        if (target > 0) {
+            repeat(10) {
+                HomeScrollState.state.scrollTo(target)
+                if (HomeScrollState.state.value >= target) return@LaunchedEffect
+                delay(100)
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { HomeScrollState.saved = HomeScrollState.state.value }
+    }
+
     val onToggle = {
         // serverOn is written only by the foreground service, so the toggle
         // always reflects the real state — but it flips asynchronously, so
@@ -1921,4 +1937,5 @@ private fun WatchlistPoster(
 // hand-rolled navigation, so keep the state in a holder.
 private object HomeScrollState {
     val state = androidx.compose.foundation.ScrollState(0)
+    var saved = 0
 }
