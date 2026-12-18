@@ -572,65 +572,6 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                             isSelected = isSelected,
                             isMergeSource = mergeSources.contains(item.id),
                             onClick = {
-                                // Watch-later button (moon 2026-12-18): plus animates
-            // to a check when saved, and back when removed.
-            if (!selectMode) {
-                val db = remember { MsDatabase.get(context) }
-                val scope = rememberCoroutineScope()
-                val saved by db.watchlistDao().observeIsInWatchlist(item.id)
-                    .collectAsState(initial = false)
-                val bg by androidx.compose.animation.animateColorAsState(
-                    targetValue = if (saved) MsColors.Accent
-                    else Color.Black.copy(alpha = 0.45f),
-                    label = "watchLaterBg",
-                )
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(bg)
-                        .clickable {
-                            scope.launch(Dispatchers.IO) {
-                                if (saved) {
-                                    db.watchlistDao().remove(item.id)
-                                } else {
-                                    db.watchlistDao().add(
-                                        com.moon.moonstream.index.db.WatchlistEntity(
-                                            mediaId = item.id,
-                                            addedAt = System.currentTimeMillis(),
-                                        ),
-                                    )
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = saved,
-                        transitionSpec = {
-                            (androidx.compose.animation.scaleIn() +
-                                androidx.compose.animation.fadeIn()) togetherWith
-                                (androidx.compose.animation.scaleOut() +
-                                    androidx.compose.animation.fadeOut())
-                        },
-                        label = "watchLaterIcon",
-                    ) { isSaved ->
-                        Icon(
-                            if (isSaved) Icons.Filled.Check else Icons.Filled.Add,
-                            contentDescription = if (isSaved) {
-                                "Remove from Watchlist"
-                            } else {
-                                "Add to Watchlist"
-                            },
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-
             if (selectMode) {
                                     // In phase 2 (mergeSources locked), can't pick a source as target.
                                     if (mergeSources.isNotEmpty() && mergeSources.contains(item.id)) {
@@ -867,6 +808,65 @@ private fun PosterCell(
                         color = Color.White,
                         fontSize = 10.sp,
                     )
+                }
+            }
+
+            // Watch-later button (moon 2026-12-18): plus animates
+            // to a check when saved, and back when removed.
+            if (!selectMode) {
+                val db = remember { MsDatabase.get(context) }
+                val scope = rememberCoroutineScope()
+                val saved by db.watchlistDao().observeIsInWatchlist(item.id)
+                    .collectAsState(initial = false)
+                val bg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (saved) MsColors.Accent
+                    else Color.Black.copy(alpha = 0.45f),
+                    label = "watchLaterBg",
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(bg)
+                        .clickable {
+                            scope.launch(Dispatchers.IO) {
+                                if (saved) {
+                                    db.watchlistDao().remove(item.id)
+                                } else {
+                                    db.watchlistDao().add(
+                                        com.moon.moonstream.index.db.WatchlistEntity(
+                                            mediaId = item.id,
+                                            addedAt = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = saved,
+                        transitionSpec = {
+                            (androidx.compose.animation.scaleIn() +
+                                androidx.compose.animation.fadeIn()) togetherWith
+                                (androidx.compose.animation.scaleOut() +
+                                    androidx.compose.animation.fadeOut())
+                        },
+                        label = "watchLaterIcon",
+                    ) { isSaved ->
+                        Icon(
+                            if (isSaved) Icons.Filled.Check else Icons.Filled.Add,
+                            contentDescription = if (isSaved) {
+                                "Remove from Watchlist"
+                            } else {
+                                "Add to Watchlist"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 
