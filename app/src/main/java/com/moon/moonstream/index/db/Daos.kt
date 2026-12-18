@@ -25,7 +25,17 @@ interface MediaDao {
                            LIKE '%,hentai,%'
                         OR (',' || replace(lower(coalesce(genres, '')), ' ', '') || ',')
                            LIKE '%,adult,%'
-                       THEN 1 ELSE 0 END AS isAdultTitle
+                       THEN 1 ELSE 0 END AS isAdultTitle,
+                  CASE WHEN EXISTS (
+                        SELECT 1 FROM stream_files sf
+                        WHERE sf.mediaId = media_items.id
+                      ) AND NOT EXISTS (
+                        SELECT 1 FROM stream_files sf
+                        LEFT JOIN watch_progress wp
+                          ON wp.streamFileId = sf.id
+                        WHERE sf.mediaId = media_items.id
+                          AND wp.finishedAt IS NULL
+                      ) THEN 1 ELSE 0 END AS isWatched
            FROM media_items ORDER BY id DESC""",
     )
     fun observeGridItems(): Flow<List<LibraryGridItem>>
@@ -634,7 +644,8 @@ interface WatchProgressDao {
                   COALESCE(m.posterUrl, wp.posterUrl) AS posterUrl,
                   m.imdbId AS imdbId,
                   wp.playedAt AS playedAt, wp.positionMs AS positionMs,
-                  wp.durationMs AS durationMs
+                  wp.durationMs AS durationMs,
+                  m.year AS year, m.type AS type
            FROM watch_progress wp
            LEFT JOIN media_items m ON m.id = wp.mediaId
            ORDER BY wp.playedAt DESC"""
@@ -881,7 +892,7 @@ interface WatchlistDao {
     @Query(
         """SELECT w.mediaId AS mediaId, m.title AS title,
                   m.posterUrl AS posterUrl, m.imdbId AS imdbId,
-                  w.addedAt AS addedAt
+                  w.addedAt AS addedAt, m.year AS year, m.type AS type
            FROM watchlist w
            JOIN media_items m ON m.id = w.mediaId
            ORDER BY w.addedAt DESC"""

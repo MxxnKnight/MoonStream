@@ -107,6 +107,8 @@ internal class TdByteWindow(
                     offset = start + got,
                     length = want - got,
                 )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 throw IOException("Telegram read failed at chunk $first", e)
             }
@@ -181,8 +183,10 @@ internal class TdByteWindow(
     private fun recordThroughput(bytes: Int, startedAtMs: Long) {
         if (bytes <= 0) return
         val elapsedS = (SystemClock.elapsedRealtime() - startedAtMs) / 1000.0
-        if (elapsedS <= 0.0) return
-        val sample = bytes / (1024.0 * 1024.0) / elapsedS
+        // Cached reads finish in ms and fake huge speeds
+        // (moon 2026-12-18: 22.7 MB/s while stuck).
+        if (elapsedS < 0.2) return
+        val sample = (bytes / (1024.0 * 1024.0) / elapsedS).coerceAtMost(15.0)
         throughputMbS = if (throughputMbS <= 0.0) sample
         else throughputMbS * 0.5 + sample * 0.5
     }
@@ -228,6 +232,8 @@ internal class TdByteWindow(
      *  keep the full 8 MB bulk request. */
     @Volatile
     private var throughputMbS = 0.0
+
+    fun throughputMbS(): Double = throughputMbS
 
     private fun adaptiveBatchChunks(): Int = when {
         throughputMbS <= 0.0 -> 4
@@ -323,7 +329,14 @@ internal class TdByteWindow(
      * Reads from [position] into [buffer]. Blocks while the needed chunk is
      * fetched (Media3 reads on its loading thread). Returns -1 at end of file.
      */
-    fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+    fun read(
+        position: Long,
+        buffer: ByteArray,
+        offset: Int,
+        length: Int,
+        /** False for header probe reads: they must not start prefetch. */
+        advancePrefetch: Boolean = true,
+    ): Int {
         if (position >= fileSize) return -1
         val index = LowStorageWindow.chunkIndex(position)
         ensureChunk(index)
@@ -340,7 +353,7 @@ internal class TdByteWindow(
         val n = raf.read(buffer, offset, toRead)
         if (n <= 0) return -1
 
-        advance(index)
+        if (advancePrefetch) advance(index)
         return n
     }
 
@@ -545,7 +558,18 @@ internal class TdByteWindow(
         // reads ahead into RAM and advance() evicts behind the read
         // position, so the playhead chunk itself is usually deleted).
         // In-memory set check — no disk stats on the seekbar poll.
-        while (idx < last && !downloadedChunks.contains(idx)) idx++
+        // Cap the skip (moon 2026-12-18 seekbar bug): at
+        // start only the tail chunk is downloaded, and an
+        // uncapped skip ran to it, painting the whole
+        // seekbar as buffered.
+        var skipped = 0
+        while (idx < last && !downloadedChunks.contains(idx) && skipped < 32) {
+            idx++
+            skipped++
+        }
+        if (!downloadedChunks.contains(idx)) {
+            return fromByte.coerceAtLeast(0L).coerceAtMost(fileSize)
+        }
         if (idx >= last) {
             return fromByte.coerceAtLeast(0L).coerceAtMost(fileSize)
         }

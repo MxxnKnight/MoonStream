@@ -382,8 +382,14 @@ fun DetailScreen(
         val latest = try {
             withContext(Dispatchers.IO) { db.watchProgressDao().latestForMedia(m.id) }
         } catch (e: Exception) { null }
+        // Warm pick (moon 2026-12-18): resume file first;
+        // else the biggest 1080p file (the one he plays),
+        // else the biggest file. Series: resume episode
+        // file wins the same way.
         val target = latest?.let { rec -> files.find { it.id == rec.streamFileId } }
-            ?: files.firstOrNull()
+            ?: files.filter { it.quality.contains("1080", ignoreCase = true) }
+                .maxByOrNull { it.fileSize }
+            ?: files.maxByOrNull { it.fileSize }
             ?: return@LaunchedEffect
         // Split file: warm part 1 edges, plus the part containing the
         // estimated resume offset (moon's 2026-12-11).

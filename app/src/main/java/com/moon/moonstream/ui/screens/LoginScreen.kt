@@ -38,6 +38,7 @@ import com.moon.moonstream.R
 import com.moon.moonstream.tdlib.AuthState
 import com.moon.moonstream.tdlib.TelegramManager
 import com.moon.moonstream.ui.components.IosSpinner
+import com.moon.moonstream.ui.state.AppUiState
 import com.moon.moonstream.ui.components.LimePillButton
 import com.moon.moonstream.ui.components.MsTextField
 import com.moon.moonstream.ui.theme.MsColors
@@ -106,11 +107,11 @@ fun LoginScreen(onLoggedIn: () -> Unit) {
         verticalArrangement = Arrangement.Center,
     ) {
         Image(
-            painter = painterResource(id = R.drawable.app_logo),
+            painter = painterResource(id = AppUiState.accent.logoRes ?: R.drawable.app_logo_trans),
             contentDescription = "MoonStream",
-            modifier = Modifier
-                .size(100.dp)
-                .clip(RoundedCornerShape(24.dp)),
+            // Transparent logo like splash (moon 2026-12-17):
+            // no glow box, background matches the screen.
+            modifier = Modifier.size(120.dp),
         )
 
         Spacer(Modifier.height(20.dp))

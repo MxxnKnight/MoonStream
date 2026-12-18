@@ -1,5 +1,7 @@
 package com.moon.moonstream.ui.screens
 
+import com.moon.moonstream.ui.components.pressScale
+
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -61,7 +63,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import com.moon.moonstream.server.ServerTelemetry
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -156,6 +160,22 @@ fun ServerScreen(
         }
     }
 
+    // Restore scroll after rows load (moon 2026-12-18): content
+    // height is small on first frame, clamping scroll to top.
+    LaunchedEffect(Unit) {
+        val target = HomeScrollState.saved
+        if (target > 0) {
+            repeat(10) {
+                HomeScrollState.state.scrollTo(target)
+                if (HomeScrollState.state.value >= target) return@LaunchedEffect
+                delay(100)
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { HomeScrollState.saved = HomeScrollState.state.value }
+    }
+
     val onToggle = {
         // serverOn is written only by the foreground service, so the toggle
         // always reflects the real state — but it flips asynchronously, so
@@ -175,7 +195,7 @@ fun ServerScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(MsColors.Bg)
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(HomeScrollState.state)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
@@ -1384,15 +1404,15 @@ private fun RecentlyAddedRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
-                Column(modifier = Modifier.width(110.dp)) {
+                Column(modifier = Modifier.width(150.dp).pressScale()) {
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(160.dp)
+                            .width(150.dp)
+                            .height(225.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MsColors.SurfaceAlt)
                             .clickable(onClick = { onOpenDetail(m.id) }),
@@ -1471,11 +1491,11 @@ private fun ContinueWatchingPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp)) {
+    Column(modifier = Modifier.width(150.dp).pressScale()) {
         Box(
             modifier = Modifier
-                .width(110.dp)
-                .height(160.dp)
+                .width(150.dp)
+                .height(225.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.streamFileId) {
@@ -1508,28 +1528,9 @@ private fun ContinueWatchingPoster(
                     )
                 }
             }
-            // SxxExx chip, top-left of the poster (moon's design
-            // 2026-11-04; it used to be a grey line under the
-            // title, where it was easy to miss).
-            val ep = w.episodeLabel
-            if (!ep.isNullOrBlank()) {
-                Text(
-                    ep,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(6.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.Black.copy(alpha = 0.72f))
-                        .padding(horizontal = 5.dp, vertical = 2.dp),
-                )
-            }
-            // Progress line at the bottom of the poster. Track is
-            // white 0.30 alpha so it's visible on dark posters
-            // (moon's 2026-11-05: black track was invisible).
-            // 4dp thick, accent fill shows watched fraction.
+            // Continue Watching poster (moon 2026-12-18, style C):
+            // bottom gradient, episode/Resume, time left + percent,
+            // white progress bar.
             val progress = if (w.durationMs > 0L) {
                 (w.positionMs.toFloat() / w.durationMs.toFloat()).coerceIn(0f, 1f)
             } else 0f
@@ -1537,16 +1538,55 @@ private fun ContinueWatchingPoster(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .background(Color.White.copy(alpha = 0.30f)),
+                    .fillMaxHeight(0.55f)
+                    .background(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.9f)),
+                        ),
+                    ),
+            )
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(10.dp),
             ) {
-                if (progress > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress)
-                            .fillMaxHeight()
-                            .background(MsColors.Accent),
-                    )
+                Text(
+                    w.episodeLabel?.takeIf { it.isNotBlank() } ?: "Resume",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    maxLines = 1,
+                )
+                val leftMs = (w.durationMs - w.positionMs).coerceAtLeast(0L)
+                val leftMin = (leftMs / 60000L).toInt()
+                Text(
+                    when {
+                        w.durationMs <= 0L -> ""
+                        leftMin >= 60 -> "${leftMin / 60}h ${leftMin % 60}m left · ${(progress * 100).toInt()}%"
+                        else -> "$leftMin min left · ${(progress * 100).toInt()}%"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(7.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.White.copy(alpha = 0.3f)),
+                ) {
+                    if (progress > 0f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(99.dp))
+                                .background(Color.White),
+                        )
+                    }
                 }
             }
         }
@@ -1579,6 +1619,16 @@ private fun ContinueWatchingPoster(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = MsColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(
+                w.year?.toString(),
+                w.type?.replaceFirstChar { it.uppercase() },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.Accent.copy(alpha = 0.8f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1622,7 +1672,7 @@ private fun ContinueWatchingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
@@ -1710,7 +1760,7 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
@@ -1799,11 +1849,11 @@ private fun WatchlistPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp)) {
+    Column(modifier = Modifier.width(150.dp).pressScale()) {
         Box(
             modifier = Modifier
-                .width(110.dp)
-                .height(160.dp)
+                .width(150.dp)
+                .height(225.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.mediaId) {
@@ -1869,5 +1919,24 @@ private fun WatchlistPoster(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        Text(
+            listOfNotNull(
+                w.year?.toString(),
+                w.type?.replaceFirstChar { it.uppercase() },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.Accent.copy(alpha = 0.8f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
+}
+
+
+// Home scroll survives Detail round-trip (moon 2026-12-18):
+// rememberSaveable reset because the screen is recreated by
+// hand-rolled navigation, so keep the state in a holder.
+private object HomeScrollState {
+    val state = androidx.compose.foundation.ScrollState(0)
+    var saved = 0
 }

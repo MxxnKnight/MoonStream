@@ -538,6 +538,9 @@ object ZipStream {
     private val probeCache = ConcurrentHashMap<String, Probe>()
     private const val MAX_CACHE_ENTRIES = 256
 
+    /** Previously resolved probe for [key], without touching any bytes. */
+    fun cached(key: String): Probe? = probeCache[key]
+
     /**
      * Cached probe: [key] identifies the joined file (first part channel +
      * message + joined size). Playable and Compressed cache — the bytes

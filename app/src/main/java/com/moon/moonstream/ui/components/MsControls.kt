@@ -1644,9 +1644,40 @@ fun IosContextMenu(
         val ah = (anchorHeight ?: 40.dp).roundToPx()
         ah + 4.dp.roundToPx()
     }
+    // Flip above the anchor when there is no room below
+    // (moon 2026-12-18: quality dropdown at screen bottom
+    // opened downward off-screen instead of above).
+    val endAligned = popupAlignment == Alignment.BottomEnd
+    val positionProvider = remember(yOffsetPx, endAligned) {
+        object : androidx.compose.ui.window.PopupPositionProvider {
+            override fun calculatePosition(
+                anchorBounds: androidx.compose.ui.unit.IntRect,
+                windowSize: androidx.compose.ui.unit.IntSize,
+                layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                popupContentSize: androidx.compose.ui.unit.IntSize,
+            ): androidx.compose.ui.unit.IntOffset {
+                val x = if (endAligned) {
+                    anchorBounds.right - popupContentSize.width
+                } else {
+                    anchorBounds.left
+                }
+                val belowY = anchorBounds.top + yOffsetPx
+                val fitsBelow = belowY + popupContentSize.height <= windowSize.height
+                val y = if (fitsBelow) {
+                    belowY
+                } else {
+                    (anchorBounds.top - popupContentSize.height - 4)
+                        .coerceAtLeast(0)
+                }
+                return androidx.compose.ui.unit.IntOffset(
+                    x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                    y,
+                )
+            }
+        }
+    }
     androidx.compose.ui.window.Popup(
-        alignment = belowAlignment,
-        offset = androidx.compose.ui.unit.IntOffset(0, yOffsetPx),
+        popupPositionProvider = positionProvider,
         onDismissRequest = onDismissRequest,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true),
     ) {

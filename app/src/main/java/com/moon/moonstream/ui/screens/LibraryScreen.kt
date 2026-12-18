@@ -1,5 +1,9 @@
 package com.moon.moonstream.ui.screens
 
+import androidx.compose.material.icons.filled.Add
+
+import com.moon.moonstream.ui.components.pressScale
+
 import android.widget.Toast
 import com.moon.moonstream.ui.components.MsToast
 import com.moon.moonstream.ui.components.IosBottomSheet
@@ -568,7 +572,7 @@ fun LibraryScreen(onOpenDetail: (Long) -> Unit) {
                             isSelected = isSelected,
                             isMergeSource = mergeSources.contains(item.id),
                             onClick = {
-                                if (selectMode) {
+            if (selectMode) {
                                     // In phase 2 (mergeSources locked), can't pick a source as target.
                                     if (mergeSources.isNotEmpty() && mergeSources.contains(item.id)) {
                                         MsToast.show("This entry is marked for merge")
@@ -736,7 +740,9 @@ private fun PosterCell(
     }
     Column(
         // No grey ripple on poster tap (moon 2026-12-17).
-        modifier = Modifier.combinedClickable(
+        modifier = Modifier
+            .pressScale()
+            .combinedClickable(
             interactionSource = remember { MutableInteractionSource() },
             indication = null,
             onClick = onClick,
@@ -781,26 +787,114 @@ private fun PosterCell(
             }
 
             if ((item.type == "series" || item.type == "anime") && item.episodeCount > 0) {
-                // Top-left: the bottom placement covered the title on artwork.
+                // Bottom-right glass pill, minimal text (moon
+                // 2026-12-18): poster titles sit bottom-left/center.
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(8.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF6B21A8).copy(alpha = 0.9f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .clip(RoundedCornerShape(99.dp))
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
                 ) {
                     Text(
                         if (seasonCount > 0) {
-                            "${seasonCount}S • ${item.episodeCount} EPS"
+                            "S$seasonCount · E${item.episodeCount}"
                         } else {
-                            "${item.episodeCount} EPS"
+                            "E${item.episodeCount}"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = Color.White,
-                        fontSize = 9.sp,
+                        fontSize = 10.sp,
                     )
+                }
+            }
+
+            // Watched: dim + check (moon 2026-12-18). Series
+            // dims only when every file is finished.
+            if (item.isWatched && !selectMode) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(2f / 3f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black.copy(alpha = 0.45f)),
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = "Watched",
+                        tint = Color(0xFF111111),
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+
+            // Watch-later button (moon 2026-12-18): plus animates
+            // to a check when saved, and back when removed.
+            if (!selectMode && !item.isWatched) {
+                val db = remember { MsDatabase.get(context) }
+                val scope = rememberCoroutineScope()
+                val saved by db.watchlistDao().observeIsInWatchlist(item.id)
+                    .collectAsState(initial = false)
+                val bg by androidx.compose.animation.animateColorAsState(
+                    targetValue = if (saved) MsColors.Accent
+                    else Color.Black.copy(alpha = 0.45f),
+                    label = "watchLaterBg",
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(bg)
+                        .clickable {
+                            scope.launch(Dispatchers.IO) {
+                                if (saved) {
+                                    db.watchlistDao().remove(item.id)
+                                } else {
+                                    db.watchlistDao().add(
+                                        com.moon.moonstream.index.db.WatchlistEntity(
+                                            mediaId = item.id,
+                                            addedAt = System.currentTimeMillis(),
+                                        ),
+                                    )
+                                }
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = saved,
+                        transitionSpec = {
+                            (androidx.compose.animation.scaleIn() +
+                                androidx.compose.animation.fadeIn()) togetherWith
+                                (androidx.compose.animation.scaleOut() +
+                                    androidx.compose.animation.fadeOut())
+                        },
+                        label = "watchLaterIcon",
+                    ) { isSaved ->
+                        Icon(
+                            if (isSaved) Icons.Filled.Check else Icons.Filled.Add,
+                            contentDescription = if (isSaved) {
+                                "Remove from Watchlist"
+                            } else {
+                                "Add to Watchlist"
+                            },
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
 

@@ -14,7 +14,7 @@ import com.moon.moonstream.index.db.StreamFileEntity
  */
 object SplitFiles {
     /** Trailing split suffix: `.001`, `.mkv.001`, `.mp4.002`, … */
-    private val splitSuffix = Regex("""(?i)\.(?:(?:mkv|mp4|avi|webm)\.)?0*\d{1,3}$""")
+    private val splitSuffix = Regex("""(?i)\.0*\d{1,3}$""")
 
     /** The trailing part number, if any. */
     private val partNumberRe = Regex("""(?i)0*(\d{1,3})$""")
@@ -41,14 +41,41 @@ object SplitFiles {
     fun sequenceFor(files: List<StreamFileEntity>, file: StreamFileEntity): List<StreamFileEntity> {
         if (!isSplitPart(file.fileName)) return listOf(file)
         val base = baseName(file.fileName)
-        val seq = sortParts(
-            files.filter { f ->
-                baseName(f.fileName) == base &&
-                    f.season == file.season && f.episode == file.episode
-            },
+        val candidates = files.filter { f ->
+            baseName(f.fileName) == base &&
+                f.season == file.season && f.episode == file.episode
+        }
+        // Parts of one upload normally share a channel. Keep that set first
+        // so two different releases with the same base name never join into
+        // one corrupt stream.
+        val sameChannel = onePartPerNumber(
+            candidates.filter { it.channelId == file.channelId },
+            file,
         )
-        return if (seq.size > 1) seq else listOf(file)
+        if (sameChannel.size > 1) return sortParts(sameChannel)
+        val seq = onePartPerNumber(candidates, file)
+        return if (seq.size > 1) sortParts(seq) else listOf(file)
     }
+
+    /**
+     * Keep one file per part number. When two uploads share a name, prefer
+     * the selected file and parts from the same channel / near its message
+     * id so one complete upload is chosen instead of a mix of both.
+     */
+    private fun onePartPerNumber(
+        files: List<StreamFileEntity>,
+        prefer: StreamFileEntity?,
+    ): List<StreamFileEntity> =
+        files.groupBy { partNumber(it.fileName) ?: Int.MAX_VALUE }.values.mapNotNull { group ->
+            if (prefer != null) {
+                group.firstOrNull { it.id == prefer.id }?.let { return@mapNotNull it }
+                val sameChannel = group.filter { it.channelId == prefer.channelId }
+                val pool = if (sameChannel.isNotEmpty()) sameChannel else group
+                pool.minByOrNull { kotlin.math.abs(it.messageId - prefer.messageId) }
+            } else {
+                group.minByOrNull { it.id }
+            }
+        }
 
     /**
      * Groups [files] for the Detail screen: the parts of one split
@@ -59,25 +86,43 @@ object SplitFiles {
      * sequenceFor.
      */
     fun groupFiles(files: List<StreamFileEntity>): List<List<StreamFileEntity>> {
-        val runs = files.filter { isSplitPart(it.fileName) }
+        val buckets = files.filter { isSplitPart(it.fileName) }
             .groupBy { Triple(baseName(it.fileName), it.season, it.episode) }
             .filterValues { it.size > 1 }
-            .mapValues { sortParts(it.value) }
-        val emitted = mutableSetOf<Triple<String, Int?, Int?>>()
+            .mapValues { (_, bucket) -> splitSets(bucket) }
+        val groupOf = mutableMapOf<Long, List<StreamFileEntity>>()
+        buckets.values.flatten().forEach { g -> g.forEach { groupOf[it.id] = g } }
+        val emitted = mutableSetOf<Long>()
         val out = mutableListOf<List<StreamFileEntity>>()
         for (f in files) {
             if (!isSplitPart(f.fileName)) {
                 out.add(listOf(f))
                 continue
             }
-            val key = Triple(baseName(f.fileName), f.season, f.episode)
-            val run = runs[key]
+            val run = groupOf[f.id]
             if (run == null) {
                 out.add(listOf(f)) // lone part, no siblings here
                 continue
             }
-            if (emitted.add(key)) out.add(run)
+            if (emitted.add(run.first().id)) out.add(run)
         }
         return out
+    }
+
+    /**
+     * Split one bucket into playable sets. If every part number is unique,
+     * all parts form one stream (also covers cross-channel split links).
+     * When part numbers repeat, separate the uploads by channel instead of
+     * mixing them into one corrupt sequence.
+     */
+    private fun splitSets(bucket: List<StreamFileEntity>): List<List<StreamFileEntity>> {
+        val numbers = bucket.mapNotNull { partNumber(it.fileName) }
+        if (numbers.size == bucket.size && numbers.toSet().size == numbers.size) {
+            return listOf(sortParts(bucket))
+        }
+        return bucket.groupBy { it.channelId }.values.map { byChannel ->
+            val picked = onePartPerNumber(byChannel, null)
+            sortParts(if (picked.isNotEmpty()) picked else byChannel)
+        }
     }
 }
