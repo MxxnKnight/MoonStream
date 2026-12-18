@@ -59,6 +59,6 @@ fun Modifier.elasticRow(): Modifier = composed {
     val scope = rememberCoroutineScope()
     val effect = remember { ElasticOverscrollEffect(scope) }
     this
-        .graphicsLayer { translationX = effect.offsetX.value }
         .overscroll(effect)
+        .graphicsLayer { translationX = effect.offsetX.value }
 }
