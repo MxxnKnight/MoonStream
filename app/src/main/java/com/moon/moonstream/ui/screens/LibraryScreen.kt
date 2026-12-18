@@ -845,7 +845,7 @@ private fun PosterCell(
                 val db = remember { MsDatabase.get(context) }
                 val scope = rememberCoroutineScope()
                 val saved by db.watchlistDao().observeIsInWatchlist(item.id)
-                    .collectAsState(initial = false)
+                    .collectAsState(initial = WatchLaterCache.ids.contains(item.id))
                 val bg by androidx.compose.animation.animateColorAsState(
                     targetValue = if (saved) MsColors.Accent
                     else Color.Black.copy(alpha = 0.45f),
@@ -861,8 +861,10 @@ private fun PosterCell(
                         .clickable {
                             scope.launch(Dispatchers.IO) {
                                 if (saved) {
+                                    WatchLaterCache.ids.remove(item.id)
                                     db.watchlistDao().remove(item.id)
                                 } else {
+                                    WatchLaterCache.ids.add(item.id)
                                     db.watchlistDao().add(
                                         com.moon.moonstream.index.db.WatchlistEntity(
                                             mediaId = item.id,
@@ -1301,4 +1303,12 @@ private fun MsSegmentedControl(
             }
         }
     }
+}
+
+
+// Watch-later saved ids cached in memory (moon 2026-12-18):
+// without this the icon starts as plus on every screen switch
+// and animates to check when the database reply arrives.
+private object WatchLaterCache {
+    val ids = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
 }
