@@ -151,6 +151,7 @@ class MainActivity : ComponentActivity() {
     // (RippleConfiguration) only exists from 1.8 — suppressed on this
     // experiment branch; the theme still works exactly as before.
     @Suppress("DEPRECATION_ERROR")
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
 
