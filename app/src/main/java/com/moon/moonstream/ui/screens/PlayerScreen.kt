@@ -1106,7 +1106,7 @@ fun PlayerScreen(
             subsPanelMounted = true
             subsPanelProgress.animateTo(
                 1f,
-                tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                tween(durationMillis = 220, easing = FastOutSlowInEasing),
             )
             resyncVideoSurface()
         } else if (subsPanelMounted) {
@@ -1789,7 +1789,7 @@ fun PlayerScreen(
             trimPanelMounted = true
             trimPanelProgress.animateTo(
                 1f,
-                tween(durationMillis = 340, easing = FastOutSlowInEasing),
+                tween(durationMillis = 220, easing = FastOutSlowInEasing),
             )
             resyncVideoSurface()
         } else if (trimPanelMounted) {
@@ -3413,7 +3413,7 @@ fun PlayerScreen(
                 // Slide-in animation for drawers.
                 val drawerSlide by animateFloatAsState(
                     targetValue = if (sheet != null) 1f else 0f,
-                    animationSpec = tween(280),
+                    animationSpec = tween(200),
                     label = "drawerSlide",
                 )
                 Column(
