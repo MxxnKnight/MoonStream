@@ -31,9 +31,20 @@ fun Modifier.pressScale(pressedScale: Float = 0.93f): Modifier = composed {
         }
         .pointerInput(Unit) {
             awaitPointerEventScope {
+                var downPos: androidx.compose.ui.geometry.Offset? = null
                 while (true) {
                     val event = awaitPointerEvent()
-                    pressed = event.changes.any { it.pressed }
+                    val change = event.changes.firstOrNull()
+                    if (change == null || !change.pressed) {
+                        pressed = false
+                        downPos = null
+                    } else {
+                        if (downPos == null) downPos = change.position
+                        // Dragging a row must not stretch the card
+                        // (moon 2026-12-18): cancel scale on move.
+                        val moved = (change.position - downPos!!).getDistance()
+                        pressed = moved < 24f
+                    }
                 }
             }
         }
