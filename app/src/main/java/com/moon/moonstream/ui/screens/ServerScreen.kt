@@ -1391,11 +1391,11 @@ private fun RecentlyAddedRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
-                Column(modifier = Modifier.width(128.dp)) {
+                Column(modifier = Modifier.width(150.dp)) {
                     Box(
                         modifier = Modifier
-                            .width(128.dp)
-                            .height(192.dp)
+                            .width(150.dp)
+                            .height(225.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MsColors.SurfaceAlt)
                             .clickable(onClick = { onOpenDetail(m.id) }),
@@ -1474,11 +1474,11 @@ private fun ContinueWatchingPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(128.dp)) {
+    Column(modifier = Modifier.width(150.dp)) {
         Box(
             modifier = Modifier
-                .width(128.dp)
-                .height(192.dp)
+                .width(150.dp)
+                .height(225.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.streamFileId) {
@@ -1832,11 +1832,11 @@ private fun WatchlistPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(128.dp)) {
+    Column(modifier = Modifier.width(150.dp)) {
         Box(
             modifier = Modifier
-                .width(128.dp)
-                .height(192.dp)
+                .width(150.dp)
+                .height(225.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.mediaId) {
