@@ -1,6 +1,7 @@
 package com.moon.moonstream.ui.screens
 
 import com.moon.moonstream.ui.components.pressScale
+import com.moon.moonstream.ui.components.elasticRow
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -1401,6 +1402,7 @@ private fun RecentlyAddedRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1669,6 +1671,7 @@ private fun ContinueWatchingRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -1757,6 +1760,7 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
