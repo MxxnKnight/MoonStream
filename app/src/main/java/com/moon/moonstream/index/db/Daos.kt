@@ -634,7 +634,8 @@ interface WatchProgressDao {
                   COALESCE(m.posterUrl, wp.posterUrl) AS posterUrl,
                   m.imdbId AS imdbId,
                   wp.playedAt AS playedAt, wp.positionMs AS positionMs,
-                  wp.durationMs AS durationMs
+                  wp.durationMs AS durationMs,
+                  m.year AS year, m.type AS type
            FROM watch_progress wp
            LEFT JOIN media_items m ON m.id = wp.mediaId
            ORDER BY wp.playedAt DESC"""
@@ -881,7 +882,7 @@ interface WatchlistDao {
     @Query(
         """SELECT w.mediaId AS mediaId, m.title AS title,
                   m.posterUrl AS posterUrl, m.imdbId AS imdbId,
-                  w.addedAt AS addedAt
+                  w.addedAt AS addedAt, m.year AS year, m.type AS type
            FROM watchlist w
            JOIN media_items m ON m.id = w.mediaId
            ORDER BY w.addedAt DESC"""

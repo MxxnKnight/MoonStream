@@ -142,6 +142,8 @@ data class ContinueWatchingItem(
     val playedAt: Long,
     val positionMs: Long,
     val durationMs: Long,
+    val year: Int?,
+    val type: String?,
 )
 
 /** Watchlist entry: a title saved for later (moon's 2026-12-16).
@@ -159,6 +161,8 @@ data class WatchlistItem(
     val posterUrl: String?,
     val imdbId: String?,
     val addedAt: Long,
+    val year: Int?,
+    val type: String?,
 )
 
 /** Resume cursor per channel: newest message id already scanned. */

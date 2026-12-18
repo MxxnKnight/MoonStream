@@ -1391,11 +1391,11 @@ private fun RecentlyAddedRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
-                Column(modifier = Modifier.width(110.dp).pressScale()) {
+                Column(modifier = Modifier.width(128.dp).pressScale()) {
                     Box(
                         modifier = Modifier
-                            .width(110.dp)
-                            .height(160.dp)
+                            .width(128.dp)
+                            .height(192.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(MsColors.SurfaceAlt)
                             .clickable(onClick = { onOpenDetail(m.id) }),
@@ -1474,11 +1474,11 @@ private fun ContinueWatchingPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp).pressScale()) {
+    Column(modifier = Modifier.width(128.dp).pressScale()) {
         Box(
             modifier = Modifier
-                .width(110.dp)
-                .height(160.dp)
+                .width(128.dp)
+                .height(192.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.streamFileId) {
@@ -1582,6 +1582,16 @@ private fun ContinueWatchingPoster(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = MsColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(
+                w.year?.toString(),
+                w.type?.replaceFirstChar { it.uppercase() },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.Accent.copy(alpha = 0.8f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -1802,11 +1812,11 @@ private fun WatchlistPoster(
 ) {
     val context = LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
-    Column(modifier = Modifier.width(110.dp).pressScale()) {
+    Column(modifier = Modifier.width(128.dp).pressScale()) {
         Box(
             modifier = Modifier
-                .width(110.dp)
-                .height(160.dp)
+                .width(128.dp)
+                .height(192.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MsColors.SurfaceAlt)
                 .pointerInput(w.mediaId) {
@@ -1869,6 +1879,16 @@ private fun WatchlistPoster(
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = MsColors.TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            listOfNotNull(
+                w.year?.toString(),
+                w.type?.replaceFirstChar { it.uppercase() },
+            ).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = MsColors.Accent.copy(alpha = 0.8f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
