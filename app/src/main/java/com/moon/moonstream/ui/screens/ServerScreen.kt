@@ -194,7 +194,7 @@ fun ServerScreen(
             .fillMaxSize()
             .background(MsColors.Bg)
             .verticalScroll(HomeScrollState.state)
-            .padding(20.dp),
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
@@ -1404,7 +1404,7 @@ private fun RecentlyAddedRow(
                 .fillMaxWidth()
                 .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { m ->
                 Column(modifier = Modifier.width(150.dp).pressScale()) {
@@ -1673,7 +1673,7 @@ private fun ContinueWatchingRow(
                 .fillMaxWidth()
                 .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
                 // Keyed so the hold state stays on the right poster
@@ -1762,7 +1762,7 @@ private fun WatchlistRow(onOpenDetail: (Long) -> Unit) {
                 .fillMaxWidth()
                 .elasticRow()
                 .horizontalScroll(rememberSaveable(saver = androidx.compose.foundation.ScrollState.Saver) { androidx.compose.foundation.ScrollState(0) }),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items.forEach { w ->
                 key(w.mediaId) {
