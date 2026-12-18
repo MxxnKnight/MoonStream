@@ -165,11 +165,8 @@ fun ServerScreen(
     LaunchedEffect(Unit) {
         val target = HomeScrollState.saved
         if (target > 0) {
-            repeat(10) {
-                HomeScrollState.state.scrollTo(target)
-                if (HomeScrollState.state.value >= target) return@LaunchedEffect
-                delay(100)
-            }
+            delay(50)
+            HomeScrollState.state.scrollTo(target)
         }
     }
     DisposableEffect(Unit) {
