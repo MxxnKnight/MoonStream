@@ -4824,18 +4824,6 @@ private fun SubtitleAppearanceSection(
                 style = MaterialTheme.typography.labelMedium,
                 color = MsColors.TextSecondary,
                 modifier = Modifier.padding(vertical = 4.dp),
-            )
-            // One-tap mpvRx look (moon's 2026-12-13
-            // screenshot): condensed regular, clean
-            // black outline, tight line spacing.
-            SheetOptionBtn(
-                "Apply mpvRx style",
-                selected = subFont == "condensed" && !subFontBold &&
-                    kotlin.math.abs(subLetterSpacing) < 0.001f &&
-                    kotlin.math.abs(subLineSpacing - 1.12f) < 0.001f &&
-                    kotlin.math.abs(subStrokeWidth - 0.10f) < 0.001f,
-                modifier = Modifier.fillMaxWidth(),
-            ) { onApplyMpvrx() }
             Spacer(Modifier.height(4.dp))
             // Size as a slider (moon's 2026-11-10): the
             // S/M/L buttons only gave three fixed sizes;
