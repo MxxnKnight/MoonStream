@@ -157,7 +157,7 @@ class TdlibMoonStreamBackend(
     private val messageFileIdCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
 
     private companion object {
-        const val DOWNLOAD_WAIT_TIMEOUT_MS = 25_000L
+        const val DOWNLOAD_WAIT_TIMEOUT_MS = 8_000L
         const val PREFIX_POLL_MS = 100L
     }
 
