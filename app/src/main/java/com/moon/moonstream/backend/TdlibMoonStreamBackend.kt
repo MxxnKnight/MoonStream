@@ -206,34 +206,11 @@ class TdlibMoonStreamBackend(
             // limit 0 = keep going. Small limits auto-cancel
             // the stretch, which starved tail chunks. No
             // parallel ranges exist for one file.
-            telegramManager.send(
-                TdApi.DownloadFile(fileId, 32, offset, 0L, false),
-            )
-            var waited = 0
-            while (waited < 12_000) {
-                val part = telegramManager.send(
-                    TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
-                ).getOrNull()?.data
-                if (part != null && (part.size >= reqLen || part.size >= 64 * 1024)) {
-                    adaptiveReqBytes[key] = if (waited <= 800 && part.size >= reqLen) {
-                        minOf(reqLen * 2, 8 * 1024 * 1024)
-                    } else {
-                        maxOf(reqLen / 2, 512 * 1024)
-                    }
-                    return part
-                }
-                kotlinx.coroutines.delay(400)
-                waited += 400
-            }
-            val lastPart = telegramManager.send(
-                TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
-            ).getOrNull()?.data
-            if (lastPart != null && lastPart.isNotEmpty()) return lastPart
-            // Tail chunk fallback (moon 2026-12-18 Ramayana):
-            // head bytes arrived but the end-of-file chunk
-            // (MKV cues, needed before first frame) returned
-            // nothing through the async path. One synchronous
-            // request for that range.
+            // Back to the pre-2026-12-17 working path (moon
+            // 2026-12-18): synchronous DownloadFile for the
+            // exact range, wait for it, then read. The async
+            // limit-0 poll returned no bytes for tail chunks.
+            val started = System.currentTimeMillis()
             val sync = kotlinx.coroutines.withTimeoutOrNull(25_000) {
                 telegramManager.send(
                     TdApi.DownloadFile(fileId, 32, offset, reqLen.toLong(), true),
@@ -243,7 +220,15 @@ class TdlibMoonStreamBackend(
                 val part = telegramManager.send(
                     TdApi.ReadFilePart(fileId, offset, reqLen.toLong()),
                 ).getOrNull()?.data
-                if (part != null && part.isNotEmpty()) return part
+                if (part != null && part.isNotEmpty()) {
+                    val elapsed = System.currentTimeMillis() - started
+                    adaptiveReqBytes[key] = if (elapsed <= 800 && part.size >= reqLen) {
+                        minOf(reqLen * 2, 8 * 1024 * 1024)
+                    } else {
+                        maxOf(reqLen / 2, 512 * 1024)
+                    }
+                    return part
+                }
             }
             AppLog.w(
                 "TDLOCAL",
