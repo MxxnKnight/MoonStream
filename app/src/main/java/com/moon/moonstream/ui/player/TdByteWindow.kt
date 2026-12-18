@@ -53,6 +53,8 @@ internal class TdByteWindow(
     private val channelId: Long,
     private val messageId: Long,
     private val fileSize: Long,
+    /** True for a playback window, false for the Detail-page warmer. */
+    private val ownsPlayback: Boolean = true,
 ) {
     private val dir: File = TdStreamCache.dirFor(context, channelId, messageId)
     private val mutex = Mutex()
@@ -297,6 +299,9 @@ internal class TdByteWindow(
     private var closed = false
 
     init {
+        // Playback windows own one active reference each. A warmer window
+        // never clears the player's active flag when it closes.
+        if (ownsPlayback) TdStreamCache.markActive(channelId, messageId)
         AppLog.i(
             "TDLOCAL",
             "window open msg=$messageId: ${fileSize / (1024 * 1024)} MB in " +
@@ -662,6 +667,7 @@ internal class TdByteWindow(
      *  Chunks are deleted explicitly on player close (PlayerScreen
      *  onDispose) and by eviction while playing. */
     fun release() {
+        if (closed) return
         closed = true
         prefetchJob?.cancel()
         prefetchScope.cancel()
@@ -670,7 +676,7 @@ internal class TdByteWindow(
         } catch (e: Exception) { /* ignore */ }
         openFile = null
         openIndex = -1L
-        TdStreamCache.markInactive(channelId, messageId)
+        if (ownsPlayback) TdStreamCache.markInactive(channelId, messageId)
         AppLog.i("TDLOCAL", "window closed for msg=$messageId")
     }
 

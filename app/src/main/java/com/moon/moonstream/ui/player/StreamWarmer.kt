@@ -2,6 +2,7 @@ package com.moon.moonstream.ui.player
 
 import android.content.Context
 import com.moon.moonstream.backend.BackendProvider
+import com.moon.moonstream.cache.TdFileCoordinator
 import com.moon.moonstream.cache.TdStreamCache
 import com.moon.moonstream.index.db.StreamFileEntity
 import com.moon.moonstream.util.AppLog
@@ -54,7 +55,13 @@ object StreamWarmer {
     ) {
         if (file.fileSize <= 0L) return
         withContext(Dispatchers.IO) {
-            val window = TdByteWindow(context, file.channelId, file.messageId, file.fileSize)
+            val window = TdByteWindow(
+                context,
+                file.channelId,
+                file.messageId,
+                file.fileSize,
+                ownsPlayback = false,
+            )
             try {
                 // Mark first: even a half-finished warm leaves chunks
                 // behind, and the sweep must find them.
@@ -72,38 +79,31 @@ object StreamWarmer {
                 AppLog.i("TDLOCAL", "warm-up skipped for '${file.fileName}': ${e.message}")
             } finally {
                 window.release()
-                // NonCancellable: a cancelled warm must still stop the
-                // download — a finally block in a cancelled coroutine
-                // can't suspend otherwise. cancelDownload stops the
-                // background download AND drops the copy (delete alone
-                // never stopped the download — TDLib source, 2026-11-25).
-                // A failed cancel must never break the warm, so it runs
-                // inside runCatching.
-                // Skip the cancel when the file is being played
-                // (moon 2026-12-17 Ramayana): playInApp unmarks the
-                // warmed folder before navigation, and cancelling
-                // here killed the player's own chunk-0 download,
-                // leaving it loading with no bytes.
-                if (TdStreamCache.isActive(file.channelId, file.messageId) ||
-                    TdStreamCache.consumePlayClaim(file.channelId, file.messageId)
-                ) {
-                    AppLog.d(
-                        "TDLOCAL",
-                        "warmer kept download for '${file.fileName}' (playing)",
-                    )
-                    return@withContext
-                }
+                // The bounded async downloads stop at their limit. Cleanup
+                // only cancels/deletes when the file is not being played.
+                // Use the same per-file lock as the player's reads so the
+                // check and cleanup cannot race a playback window.
                 withContext(NonCancellable) {
-                    val stopped = runCatching {
-                        BackendProvider.backend.cancelDownload(
-                            file.channelId,
-                            file.messageId,
-                        )
-                    }.getOrDefault(false)
-                    AppLog.d(
-                        "TDLOCAL",
-                        "warmer stopped TDLib download for '${file.fileName}': $stopped",
-                    )
+                    TdFileCoordinator.withFileLock(file.channelId, file.messageId) {
+                        if (TdFileCoordinator.isPlayingOrClaimed(file.channelId, file.messageId)) {
+                            TdStreamCache.consumePlayClaim(file.channelId, file.messageId)
+                            AppLog.d(
+                                "TDLOCAL",
+                                "warmer kept download for '${file.fileName}' (playing)",
+                            )
+                        } else {
+                            val stopped = runCatching {
+                                BackendProvider.backend.cancelDownload(
+                                    file.channelId,
+                                    file.messageId,
+                                )
+                            }.getOrDefault(false)
+                            AppLog.d(
+                                "TDLOCAL",
+                                "warmer stopped TDLib download for '${file.fileName}': $stopped",
+                            )
+                        }
+                    }
                 }
             }
         }

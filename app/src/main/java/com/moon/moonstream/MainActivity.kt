@@ -156,6 +156,11 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
 
     com.moon.moonstream.util.AppLog.init(this)
+    // Start TelegramManager before AppUiState reads prefs: the one-time
+    // TDLib database wipe writes logged_in=false there, and reading the
+    // pref first left loggedIn=true in memory with no session.
+    val telegramManager = com.moon.moonstream.tdlib.TelegramManager.getInstance(this)
+    telegramManager.start()
     AppUiState.init(this)
     BackendProvider.init(this)
     com.moon.moonstream.server.ServerTelemetry.load(this)
@@ -186,10 +191,6 @@ class MainActivity : ComponentActivity() {
             com.moon.moonstream.util.AppLog.w("LIB", "empty-entry cleanup failed: ${e.message}")
         }
     }
-
-    // Start TelegramManager early so it can restore the saved session
-    val telegramManager = com.moon.moonstream.tdlib.TelegramManager.getInstance(this)
-    telegramManager.start()
 
     setContent {
         MoonStreamTheme {
@@ -417,6 +418,22 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
             playerBlackout = true
             delay(180)
             back()
+        }
+    }
+
+    // If TDLib still needs a login after the splash already passed (slow
+    // first start after the database wipe), route to Login instead of
+    // leaving the main screens open with a dead session.
+    LaunchedEffect(authState) {
+        val needsLogin = authState is com.moon.moonstream.tdlib.AuthState.WaitingPhoneNumber ||
+            authState is com.moon.moonstream.tdlib.AuthState.WaitingCode ||
+            authState is com.moon.moonstream.tdlib.AuthState.WaitingPassword
+        if (needsLogin && current !is AppScreen.Splash &&
+            current !is AppScreen.Login && current !is AppScreen.Player
+        ) {
+            slideDir = 1
+            backStack.clear()
+            backStack.add(AppScreen.Login)
         }
     }
 

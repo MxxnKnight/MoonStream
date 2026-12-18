@@ -2433,7 +2433,7 @@ private fun CacheStorageBlock() {
                         val beforeStream = CacheManager.streamCacheBytes(context)
                         val telegramTrim = StorageJanitor.clearTelegramCache(context)
                         val afterStream = CacheManager.streamCacheBytes(context)
-                        if (telegramTrim.remainingFiles >= 0) {
+                        if (telegramTrim.remainingFiles == 0) {
                             // Nothing of those types is left on disk: every
                             // deleteCachedFile would just confirm an empty
                             // cache, one Telegram round trip per library row.
@@ -2478,13 +2478,19 @@ private fun CacheStorageBlock() {
                                 "stream cache ${beforeStream / (1024 * 1024)} → " +
                                 "${afterStream / (1024 * 1024)} MB",
                         )
+                        // Refresh after the Telegram half too: the meter used
+                        // to be refreshed before the trim, so the screen kept
+                        // showing the old size after Clear Cache.
+                        AppUiState.refreshCacheUsed(context)
                         val freshBreakdown = CacheManager.measureBreakdown(context)
                         val freshTelegramFiles = CacheManager.listTelegramFiles(context)
                         withContext(Dispatchers.Main) {
                             breakdown = freshBreakdown
                             telegramFiles = freshTelegramFiles
                             val msg = buildString {
-                                append(if (freed > 0) "Cache cleared" else "Cache is already empty")
+                                val anythingFreed = freed > 0 || chunksFreed > 0 ||
+                                    streamCleared > 0 || telegramTrim.bytesFreed > 0
+                                append(if (anythingFreed) "Cache cleared" else "Cache is already empty")
                                 if (chunksFreed > 0) {
                                     append(" + ${chunksFreed / (1024 * 1024)} MB player chunks")
                                 }
