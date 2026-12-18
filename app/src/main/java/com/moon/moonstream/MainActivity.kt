@@ -516,16 +516,10 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                     val ease = androidx.compose.animation.core.CubicBezierEasing(
                         0.32f, 0.72f, 0f, 1f,
                     )
-                    if (dir == 0) {
-                        fadeIn(tween(ms, easing = ease)) togetherWith
-                            ExitTransition.None
-                    } else {
-                        slideInHorizontally(
-                            initialOffsetX = { fullWidth -> dir * fullWidth / 3 },
-                            animationSpec = tween(ms, easing = ease),
-                        ) + fadeIn(tween(ms, easing = ease)) togetherWith
-                            ExitTransition.None
-                    }
+                    // Fade only (moon 2026-12-18): slide+fade of
+                    // heavy Home/Detail screens glitched and lagged.
+                    fadeIn(tween(120, easing = ease)) togetherWith
+                        ExitTransition.None
                 },
                 label = "screenSwitch",
                 modifier = Modifier.fillMaxSize().hazeSource(hazeState),
