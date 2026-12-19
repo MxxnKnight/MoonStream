@@ -21,7 +21,7 @@ fun Modifier.pressScale(pressedScale: Float = 0.93f): Modifier = composed {
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 600f),
+        animationSpec = spring(dampingRatio = 1f, stiffness = 1000f),
         label = "pressScale",
     )
     this
