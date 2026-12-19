@@ -1028,7 +1028,7 @@ fun PlayerScreen(
         val dur = player.duration.coerceAtLeast(0L)
         val target = (base + stepMs * direction).coerceIn(0L, dur)
         frameStepTargetMs = target
-        player.setSeekParameters(SeekParameters.EXACT)
+        player.setSeekParameters(SeekParameters.CLOSEST_SYNC)
         player.seekTo(target)
     }
 
