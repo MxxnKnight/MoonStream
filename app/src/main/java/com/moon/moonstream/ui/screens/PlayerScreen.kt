@@ -473,6 +473,20 @@ fun PlayerScreen(
         (subStrokeOn && kotlin.math.abs(subStrokeWidth - 0.14f) > 0.001f)
     var currentCueText by remember { mutableStateOf("") }
     var hasBitmapCue by remember { mutableStateOf(false) }
+    // Auto Do Not Disturb while playing (moon 2026-12-19).
+    DisposableEffect(Unit) {
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        var prev = android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+        if (nm != null && nm.isNotificationPolicyAccessGranted) {
+            prev = nm.currentInterruptionFilter
+            nm.setInterruptionFilter(android.app.NotificationManager.INTERRUPTION_FILTER_NONE)
+        }
+        onDispose {
+            if (nm != null && nm.isNotificationPolicyAccessGranted) {
+                nm.setInterruptionFilter(prev)
+            }
+        }
+    }
     DisposableEffect(player) {
         fun updateCues(group: CueGroup) {
             hasBitmapCue = group.cues.any { it.bitmap != null }
