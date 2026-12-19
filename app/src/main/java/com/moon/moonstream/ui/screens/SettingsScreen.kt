@@ -2405,6 +2405,19 @@ private fun CacheStorageBlock() {
                 color = MsColors.TextPrimary,
             )
             MsOutlinePill(
+                text = "Save file ids",
+                fontSize = 12,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                onClick = {
+                    kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                        val db = MsDatabase.get(context)
+                        val files = db.streamDao().getAll().map { it.channelId to it.messageId }
+                        (BackendProvider.backend as? com.moon.moonstream.backend.TdlibMoonStreamBackend)
+                            ?.scanAllFileIds(files)
+                    }
+                },
+            )
+            MsOutlinePill(
                 text = "Clear Cache",
                 fontSize = 12,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),

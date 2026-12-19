@@ -472,6 +472,35 @@ class TdlibMoonStreamBackend(
      * keep those two apart — reading a failed lookup as "no file" is how
      * a delete used to report success without freeing anything.
      */
+    @Volatile var fileIdScanStop = false
+    fun scanAllFileIds(files: List<Pair<Long, Long>>) {
+        fileIdScanStop = false
+        scope.launch {
+            val nm = context.getSystemService(android.app.NotificationManager::class.java)
+            val chan = android.app.NotificationChannel("fileid", "File id scan", android.app.NotificationManager.IMPORTANCE_LOW)
+            nm?.createNotificationChannel(chan)
+            var done = 0
+            for ((ch, msg) in files) {
+                if (fileIdScanStop) break
+                val key = ch to msg
+                if (cachedFileId(key) == null) {
+                    lookupFileId(ch, msg).onSuccess { if (it != 0) saveFileId(key, it) }
+                }
+                done++
+                if (done % 20 == 0 || done == files.size) {
+                    val n = android.app.Notification.Builder(context, "fileid")
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle("Saving file ids")
+                        .setContentText("$done / ${files.size}")
+                        .setProgress(files.size, done, false)
+                        .setOngoing(done < files.size && !fileIdScanStop)
+                        .build()
+                    nm?.notify(9911, n)
+                }
+            }
+        }
+    }
+
     private suspend fun fileIdFor(channelId: Long, messageId: Long): Result<Int> {
         val key = channelId to messageId
         messageFileIdCache[key]?.let { return Result.success(it) }
