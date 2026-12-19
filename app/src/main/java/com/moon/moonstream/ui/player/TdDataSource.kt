@@ -272,6 +272,15 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
         }
         fileSize = size
 
+        // Past EOF: return before any probe or Telegram read. MKV cue reads
+        // and a fresh re-open at the file end must not fetch chunk 0.
+        if (dataSpec.position >= size) {
+            position = size
+            bytesRemaining = 0L
+            transferStarted(dataSpec)
+            return 0L
+        }
+
         // Zip-aware playback (moon's 2026-11-18): a STORED .zip's video
         // streams from its data offset inside the joined archive, so the
         // virtual file becomes just the video — its size, its MIME. The
@@ -286,15 +295,18 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
         // (moon's 2026-11-29 Thuruppu Gulan bug) and the player read
         // raw archive bytes. The 4-byte read is the chunk playback
         // fetches anyway; if it fails, fall back to the name alone.
+        val first = parts.first()
+        val key = "${first.channelId}:${first.messageId}:$size"
+        val cachedProbe = ZipStream.cached(key)
         val zipByName = ZipStream.isZipArchive(SplitFiles.baseName(parsed.fileName))
-        val zipByMagic = if (zipByName) false else try {
+        // Only sniff the head at offset 0 on a first open. A seek/tail open
+        // must not read chunk 0 (and start prefetch) on the same file.
+        val zipByMagic = if (zipByName || cachedProbe != null || dataSpec.position > 0L) false else try {
             ZipStream.isZipMagic(readJoinedAt(0L, 4))
         } catch (e: Exception) {
             false
         }
-        if (zipByName || zipByMagic) {
-            val first = parts.first()
-            val key = "${first.channelId}:${first.messageId}:$size"
+        if (zipByName || zipByMagic || cachedProbe != null) {
             val probe = try {
                 ZipStream.probeCached(key, size, parts.map { it.size }) { off, len ->
                     readJoinedAt(off, len)
@@ -371,7 +383,7 @@ class TdDataSource(private val context: Context) : BaseDataSource(true) {
             val availInPart = parts[idx].size - inPart
             if (availInPart <= 0) break
             val want = minOf((size - filled).toLong(), availInPart).toInt()
-            val n = windows[idx].read(inPart, out, filled, want)
+            val n = windows[idx].read(inPart, out, filled, want, advancePrefetch = false)
             if (n <= 0) break
             filled += n
             at += n
