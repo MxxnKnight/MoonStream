@@ -522,7 +522,7 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                     )
                     // Fade only (moon 2026-12-18): slide+fade of
                     // heavy Home/Detail screens glitched and lagged.
-                    fadeIn(tween(60, easing = ease)) togetherWith
+                    EnterTransition.None togetherWith
                         ExitTransition.None
                 },
                 label = "screenSwitch",
