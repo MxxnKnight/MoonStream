@@ -87,7 +87,7 @@ object SplitFiles {
      */
     fun groupFiles(files: List<StreamFileEntity>): List<List<StreamFileEntity>> {
         val buckets = files.filter { isSplitPart(it.fileName) }
-            .groupBy { Triple(baseName(it.fileName), it.season, it.episode) }
+            .groupBy { baseName(it.fileName) }
             .filterValues { it.size > 1 }
             .mapValues { (_, bucket) -> splitSets(bucket) }
         val groupOf = mutableMapOf<Long, List<StreamFileEntity>>()
