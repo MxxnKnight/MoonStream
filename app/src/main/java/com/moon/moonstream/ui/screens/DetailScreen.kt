@@ -286,7 +286,7 @@ fun DetailScreen(
     val warmedIds = remember(mediaId) { mutableSetOf<Long>() }
 
     var detailLoaded by remember(mediaId) { mutableStateOf(false) }
-    LaunchedEffect(mediaId) { delay(400); detailLoaded = true }
+    LaunchedEffect(mediaId) { kotlinx.coroutines.delay(400); detailLoaded = true }
     val m = media
     if (m == null && !detailLoaded) {
         Column(
@@ -326,7 +326,7 @@ fun DetailScreen(
                     text = "Back",
                     onClick = onBack,
                     fontSize = 12,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 7.dp),
                 )
             }
         }
