@@ -155,6 +155,14 @@ class TdlibMoonStreamBackend(
     // fetch the same message. Keyed by BOTH ids — messageIds repeat across
     // channels, so a messageId-only key returns the wrong file.
     private val messageFileIdCache = java.util.concurrent.ConcurrentHashMap<Pair<Long, Long>, Int>()
+    private val fileIdPrefs = context.getSharedPreferences("td_file_ids", Context.MODE_PRIVATE)
+    private fun cachedFileId(key: Pair<Long, Long>): Int? =
+        messageFileIdCache[key] ?: fileIdPrefs.getInt("${key.first}:${key.second}", 0)
+            .takeIf { it != 0 }?.also { messageFileIdCache[key] = it }
+    private fun saveFileId(key: Pair<Long, Long>, fileId: Int) {
+        messageFileIdCache[key] = fileId
+        fileIdPrefs.edit().putInt("${key.first}:${key.second}", fileId).apply()
+    }
 
     /** Current TDLib download stretch per file: [start, endExclusive]. */
     private val activeStretch =
@@ -206,9 +214,9 @@ class TdlibMoonStreamBackend(
         length: Int,
     ): ByteArray {
         val key = channelId to messageId
-        val fileId = messageFileIdCache[key]
+        val fileId = cachedFileId(key)
             ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
-                .also { if (it != 0) messageFileIdCache[key] = it }
+                .also { if (it != 0) saveFileId(key, it) }
         if (fileId == 0) return ByteArray(0)
 
         val initialRes = telegramManager.send(TdApi.GetFile(fileId))
