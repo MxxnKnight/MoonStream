@@ -289,6 +289,9 @@ class TdlibMoonStreamBackend(
             )
             activeStretch.remove(key)
             messageFileIdCache.remove(key)
+            // Stuck stretch (moon 2026-12-19): cancel so the
+            // next retry starts a fresh TDLib download.
+            telegramManager.send(TdApi.CancelDownloadFile(fileId, false))
             return ByteArray(0)
         }
 
