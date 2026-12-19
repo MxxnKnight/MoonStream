@@ -116,9 +116,9 @@ class TelegramManager private constructor(private val context: Context) {
             apiId = this@TelegramManager.apiId
             apiHash = this@TelegramManager.apiHash
             systemLanguageCode = "en"
-            deviceModel = "Android"
+            deviceModel = "MoonStream"
             systemVersion = "Android"
-            applicationVersion = "0.5.2"
+            applicationVersion = "0.15.221"
         }
         client?.send(parameters, null)
     }
