@@ -43,11 +43,11 @@ class TelegramManager private constructor(private val context: Context) {
 
     fun start() {
         if (client != null) return
-        // One-time wipe (moon 2026-12-17): message/chat-info
-        // databases off — the cached scan history had grown to
-        // 79 MB and the library DB already holds the index.
-        // Wiping the TDLib dir forces one fresh login; scan
-        // history then comes from the network.
+        // One-time wipe (moon 2026-12-17): the cached scan history
+        // had grown to 79 MB and the library DB already holds the
+        // index. Wiping the TDLib dir forces one fresh login; scan
+        // history then comes from the network. The message cache
+        // stays off (see sendParameters), so it does not regrow.
         val prefs = context.getSharedPreferences("moonstream_tdlib", Context.MODE_PRIVATE)
         if (!prefs.getBoolean("tdlib_msgdb_restore_v2", false)) {
             java.io.File(context.filesDir, "tdlib").deleteRecursively()
@@ -105,7 +105,13 @@ class TelegramManager private constructor(private val context: Context) {
             databaseEncryptionKey = ByteArray(0)
             useFileDatabase = true
             useChatInfoDatabase = true
-            useMessageDatabase = true
+            // No message cache (moon 2026-12-19): the message database was
+            // the part that kept growing with every scan, and the app does
+            // not need it — file ids are resolved on demand with GetMessage
+            // and drop out of the cache when TDLib replaces them. Chat info
+            // stays on, so GetChat and the chat list work without waiting
+            // for the server, and login survives a restart.
+            useMessageDatabase = false
             useSecretChats = false
             apiId = this@TelegramManager.apiId
             apiHash = this@TelegramManager.apiHash

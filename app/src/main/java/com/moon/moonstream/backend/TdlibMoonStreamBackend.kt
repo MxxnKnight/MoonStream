@@ -206,23 +206,19 @@ class TdlibMoonStreamBackend(
         length: Int,
     ): ByteArray {
         val key = channelId to messageId
-        val fileId = messageFileIdCache[key]
+        val cachedId = messageFileIdCache[key]
             ?: lookupFileId(channelId, messageId).getOrElse { return ByteArray(0) }
                 .also { if (it != 0) messageFileIdCache[key] = it }
-        if (fileId == 0) return ByteArray(0)
+        if (cachedId == 0) return ByteArray(0)
 
-        val initialRes = telegramManager.send(TdApi.GetFile(fileId))
-        if (initialRes.isFailure) {
-            AppLog.w(
-                "TDLOCAL",
-                "GetFile failed msg=$messageId fileId=$fileId: " +
-                    "${initialRes.exceptionOrNull()?.message}",
-            )
-            messageFileIdCache.remove(key)
-            activeStretch.remove(key)
-            return ByteArray(0)
-        }
-        val initialFile = initialRes.getOrThrow()
+        // A file id can die: TDLib hands out new ids after a database
+        // rebuild or a long gap, and a dead id answers 404 forever. Check
+        // it once, and swap in the fresh id from the message when it fails
+        // (moon 2026-12-19: every video showed "GetFile failed … fileId=
+        // 41989: TDLib error 404: Not Found" and no chunk ever landed).
+        val live = liveFile(channelId, messageId, cachedId) ?: return ByteArray(0)
+        val fileId = live.first
+        val initialFile = live.second
         val totalSize = initialFile.size
         if (totalSize > 0L && offset >= totalSize) return ByteArray(0)
         val remaining = if (totalSize > 0L) totalSize - offset else Long.MAX_VALUE
@@ -313,6 +309,61 @@ class TdlibMoonStreamBackend(
         )
         activeStretch.remove(key)
         return ByteArray(0)
+    }
+
+    /**
+     * The file id for [messageId] together with its current [TdApi.File],
+     * repaired when it has gone stale.
+     *
+     * [cachedId] is whatever we remembered (this run, an earlier run, or a
+     * saved value). `GetFile` proves it still exists; on failure the id is
+     * dropped and the message is asked again with `GetMessage`, which is
+     * the only source of a true id. Null means neither step worked, so the
+     * caller reports "no bytes" and the window retries with a backoff.
+     */
+    private suspend fun liveFile(
+        channelId: Long,
+        messageId: Long,
+        cachedId: Int,
+    ): Pair<Int, TdApi.File>? {
+        val key = channelId to messageId
+        val id = cachedId
+        if (id != 0) {
+            val res = telegramManager.send(TdApi.GetFile(id))
+            if (res.isSuccess) return id to res.getOrThrow()
+            AppLog.w(
+                "TDLOCAL",
+                "fileId=$id for msg=$messageId is stale (${res.exceptionOrNull()?.message}) — asking the message again",
+            )
+            messageFileIdCache.remove(key)
+            activeStretch.remove(key)
+        }
+        val fresh = lookupFileId(channelId, messageId).getOrElse {
+            AppLog.w(
+                "TDLOCAL",
+                "could not re-resolve msg=$messageId: ${it.message}",
+            )
+            return null
+        }
+        if (fresh == 0) {
+            AppLog.w("TDLOCAL", "msg=$messageId holds no file — nothing to read")
+            messageFileIdCache.remove(key)
+            return null
+        }
+        messageFileIdCache[key] = fresh
+        if (fresh != cachedId) {
+            AppLog.i("TDLOCAL", "file id for msg=$messageId refreshed: $cachedId -> $fresh")
+        }
+        val res = telegramManager.send(TdApi.GetFile(fresh))
+        if (!res.isSuccess) {
+            AppLog.w(
+                "TDLOCAL",
+                "GetFile failed msg=$messageId fileId=$fresh: ${res.exceptionOrNull()?.message}",
+            )
+            messageFileIdCache.remove(key)
+            return null
+        }
+        return fresh to res.getOrThrow()
     }
 
     private suspend fun downloadedPrefixSize(fileId: Int, offset: Long): Long {
@@ -463,7 +514,19 @@ class TdlibMoonStreamBackend(
      */
     private suspend fun fileIdFor(channelId: Long, messageId: Long): Result<Int> {
         val key = channelId to messageId
-        messageFileIdCache[key]?.let { return Result.success(it) }
+        val cached = messageFileIdCache[key]
+        if (cached != null) {
+            // Delete and cancel must act on a live id too: a stale one makes
+            // both calls fail and the download keeps running (moon 2026-12-19).
+            val check = telegramManager.send(TdApi.GetFile(cached))
+            if (check.isSuccess) return Result.success(cached)
+            AppLog.w(
+                "TDSTREAM",
+                "fileId=$cached for msg=$messageId is stale (${check.exceptionOrNull()?.message}) — asking the message again",
+            )
+            messageFileIdCache.remove(key)
+            activeStretch.remove(key)
+        }
         return lookupFileId(channelId, messageId).onSuccess { fileId ->
             if (fileId == 0) {
                 AppLog.i("TDSTREAM", "msg=$messageId holds no video/file — nothing to delete")
