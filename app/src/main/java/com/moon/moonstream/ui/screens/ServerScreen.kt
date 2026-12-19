@@ -164,9 +164,7 @@ fun ServerScreen(
     // Restore scroll after rows load (moon 2026-12-18): content
     // height is small on first frame, clamping scroll to top.
     val homeScroll = remember { androidx.compose.foundation.ScrollState(HomeScrollState.saved) }
-    DisposableEffect(Unit) {
-        onDispose { HomeScrollState.saved = homeScroll.value }
-    }
+    LaunchedEffect(homeScroll.value) { HomeScrollState.saved = homeScroll.value }
 
     val onToggle = {
         // serverOn is written only by the foreground service, so the toggle
