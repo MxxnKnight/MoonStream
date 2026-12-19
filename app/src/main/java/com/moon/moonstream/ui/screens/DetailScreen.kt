@@ -303,11 +303,23 @@ fun DetailScreen(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     "This entry no longer exists.",
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MsColors.TextPrimary,
                 )
-                Spacer(Modifier.height(12.dp))
-                LimePillButton(text = "Back", onClick = onBack)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "It may have been removed from its channel.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MsColors.TextSecondary,
+                )
+                Spacer(Modifier.height(16.dp))
+                MsOutlinePill(
+                    text = "Back",
+                    onClick = onBack,
+                    fontSize = 12,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                )
             }
         }
         return
