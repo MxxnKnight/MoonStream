@@ -587,11 +587,11 @@ fun PlayerScreen(
         // Floor is 0 (moon's fix 2026-11-12): the old 0.05 floor stopped
         // the swipe at 5%. 0 is the dimmest the hardware goes — the
         // screen stays on, just very dark, and a swipe up brings it back.
-        brightness = v.coerceIn(-0.5f, 2f)
+        brightness = v.coerceIn(0f, 1f)
         LanguagePrefs.setPlayerBrightness(context, brightness)
         try {
             activity?.window?.attributes?.let { lp ->
-                lp.screenBrightness = brightness.coerceIn(0f, 1f)
+                lp.screenBrightness = brightness
                 activity?.window?.attributes = lp
             }
         } catch (e: Exception) { /* never break playback */ }
@@ -2680,8 +2680,8 @@ fun PlayerScreen(
                             // code did (delta * maxVolume).toInt(), so small
                             // swipes truncated to 0 and did nothing. Use a
                             // float accumulator for smooth steps.
-                            volumeFloat = (volumeFloat + delta).coerceIn(-0.5f, 2f)
-                            val newVol = (volumeFloat.coerceIn(0f, 1f) * maxVolume).roundToInt()
+                            volumeFloat = (volumeFloat + delta).coerceIn(0f, 1f)
+                            val newVol = (volumeFloat * maxVolume).roundToInt()
                                 .coerceIn(0, maxVolume)
                             val cur =
                                 audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -2690,7 +2690,6 @@ fun PlayerScreen(
                                     AudioManager.STREAM_MUSIC, newVol, 0
                                 )
                             }
-                            player.volume = volumeFloat.coerceIn(0f, 2f)
                             gestureHud = GestureHud.Volume(volumeFloat)
                         }
                     }
