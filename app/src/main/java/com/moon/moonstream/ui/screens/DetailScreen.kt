@@ -285,7 +285,13 @@ fun DetailScreen(
     // Plain set, not state — nothing on screen reads it.
     val warmedIds = remember(mediaId) { mutableSetOf<Long>() }
 
+    var detailLoaded by remember(mediaId) { mutableStateOf(false) }
+    LaunchedEffect(mediaId) { delay(400); detailLoaded = true }
     val m = media
+    if (m == null && !detailLoaded) {
+        Box(Modifier.fillMaxSize().background(MsColors.Bg))
+        return
+    }
     if (m == null) {
         // Entry was deleted (e.g. channel removed) — nothing fake to show.
         Box(
