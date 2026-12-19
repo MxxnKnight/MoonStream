@@ -77,7 +77,13 @@ internal class TdByteWindow(
      * round-trip instead of one chunk at a time. Must be called while
      * holding [mutex].
      */
-    private suspend fun downloadRange(fromIndex: Long, count: Int, urgent: Boolean = true) {
+    private suspend fun downloadRange(
+        fromIndex: Long,
+        count: Int,
+        urgent: Boolean = true,
+        /** For a waiting reader: stop as soon as this chunk is on disk. */
+        stopAt: Long? = null,
+    ) {
         if (closed) return
         val last = LowStorageWindow.chunkCount(fileSize)
         val endExclusive = minOf(fromIndex + count, last)
@@ -124,13 +130,25 @@ internal class TdByteWindow(
             registerBytes()
             bytes.copyInto(buf, got)
             got += bytes.size
+            // Store every completed chunk now, so a slow reply can unblock
+            // the reader without waiting for the rest of the batch.
+            storeDownloaded(first, endExclusive, buf, got)
+            if (stopAt != null && downloadedChunks.contains(stopAt)) {
+                recordThroughput(got, startedAt)
+                AppLog.d(
+                    "TDLOCAL",
+                    "chunk $stopAt ready: ${got / 1024} KB in " +
+                        "${SystemClock.elapsedRealtime() - startedAt} ms " +
+                        "($requests request${if (requests == 1) "" else "s"})",
+                )
+                return
+            }
             // Seek priority (optimization 8): a blocked reader (play/seek
             // chunk) preempts background prefetch between requests. Store
             // the complete chunks already fetched, then yield the mutex
             // so the urgent chunk goes next instead of waiting for the
             // whole prefetch batch.
             if (!urgent && readerWaiting && got < want) {
-                storeDownloaded(first, endExclusive, buf, got)
                 recordThroughput(got, startedAt)
                 AppLog.d(
                     "TDLOCAL",
@@ -397,7 +415,9 @@ internal class TdByteWindow(
                         // batches on this same mutex. The following
                         // chunks land on disk with the first, so
                         // playback starts after a single round-trip.
-                        if (!have(index)) downloadRange(index, adaptiveBatchChunks())
+                        if (!have(index)) {
+                            downloadRange(index, adaptiveBatchChunks(), stopAt = index)
+                        }
                     }
                 }
             }
