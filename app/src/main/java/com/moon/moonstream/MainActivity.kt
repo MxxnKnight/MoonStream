@@ -1129,14 +1129,14 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
                                                 HazeStyle(
                                                     backgroundColor = Color.White.copy(alpha = 0.12f),
                                                     tint = HazeTint(Color.White.copy(alpha = 0.10f)),
-                                                    blurRadius = 12.dp,
+                                                    blurRadius = 6.dp,
                                                     noiseFactor = 0f,
                                                 )
                                             } else {
                                                 HazeStyle(
                                                     backgroundColor = Color.Black.copy(alpha = AppUiState.pillDarkness / 100f),
                                                     tint = HazeTint(Color.Black.copy(alpha = (AppUiState.pillDarkness * 0.73f) / 100f)),
-                                                    blurRadius = minOf(AppUiState.pillBlurDp, 12).dp,
+                                                    blurRadius = minOf(AppUiState.pillBlurDp, 6).dp,
                                                     noiseFactor = 0f,
                                                 )
                                             }
