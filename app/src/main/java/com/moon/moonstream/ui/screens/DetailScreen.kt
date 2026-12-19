@@ -289,7 +289,15 @@ fun DetailScreen(
     LaunchedEffect(mediaId) { delay(400); detailLoaded = true }
     val m = media
     if (m == null && !detailLoaded) {
-        Box(Modifier.fillMaxSize().background(MsColors.Bg))
+        Column(
+            Modifier.fillMaxSize().background(MsColors.Bg).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(16.dp)).background(MsColors.Surface))
+            Box(Modifier.fillMaxWidth(0.6f).height(24.dp).clip(RoundedCornerShape(8.dp)).background(MsColors.Surface))
+            Box(Modifier.fillMaxWidth(0.4f).height(16.dp).clip(RoundedCornerShape(8.dp)).background(MsColors.Surface))
+            Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(26.dp)).background(MsColors.Surface))
+        }
         return
     }
     if (m == null) {
