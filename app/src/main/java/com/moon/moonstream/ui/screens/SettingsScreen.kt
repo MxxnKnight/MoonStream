@@ -2433,47 +2433,22 @@ private fun CacheStorageBlock() {
                         val beforeStream = CacheManager.streamCacheBytes(context)
                         val telegramTrim = StorageJanitor.clearTelegramCache(context)
                         val afterStream = CacheManager.streamCacheBytes(context)
-                        if (telegramTrim.remainingFiles == 0) {
-                            // Nothing of those types is left on disk: every
-                            // deleteCachedFile would just confirm an empty
-                            // cache, one Telegram round trip per library row.
+                        // No per-file Telegram loop (removed 2026-12-22):
+                        // asking Telegram about every library file to
+                        // clear cache is automation-shaped traffic. The
+                        // TDLib trim above is the whole Telegram half;
+                        // whatever it reports left is logged honestly.
+                        if (telegramTrim.remainingFiles > 0) {
                             AppLog.i(
                                 "CACHE",
-                                "Clear Cache: TDLib trim done — " +
-                                    "skipped the per-file Telegram lookups",
+                                "Clear Cache: TDLib still tracks " +
+                                    "${telegramTrim.remainingFiles} file(s) after trim",
                             )
-                        } else {
-                            try {
-                                val db = MsDatabase.get(context)
-                                val backend = BackendProvider.backend
-                                val files = db.streamDao().getAll()
-                                streamTotal = files.size
-                                for ((i, f) in files.withIndex()) {
-                                    try {
-                                        if (backend.deleteCachedFile(f.channelId, f.messageId)) {
-                                            streamCleared++
-                                        } else {
-                                            streamFailed++
-                                        }
-                                    } catch (e: Exception) {
-                                        streamFailed++
-                                    }
-                                    // Each file may need a Telegram lookup now, so
-                                    // show that the loop is alive.
-                                    if ((i + 1) % 25 == 0) {
-                                        AppLog.i("CACHE", "stream cache: ${i + 1}/$streamTotal files checked")
-                                    }
-                                }
-                                AppUiState.refreshCacheUsed(context)
-                            } catch (e: Exception) {
-                                AppLog.w("CACHE", "stream cache clear failed: ${e.message}")
-                            }
                         }
                         AppLog.i(
                             "CACHE",
                             "Clear Cache: app ${freed / (1024 * 1024)} MB, player chunks " +
-                                "${chunksFreed / (1024 * 1024)} MB, Telegram copies " +
-                                "$streamCleared/$streamTotal deleted ($streamFailed failed), " +
+                                "${chunksFreed / (1024 * 1024)} MB, " +
                                 "TDLib left ${telegramTrim.remainingFiles} file(s) — " +
                                 "stream cache ${beforeStream / (1024 * 1024)} → " +
                                 "${afterStream / (1024 * 1024)} MB",
@@ -2489,17 +2464,10 @@ private fun CacheStorageBlock() {
                             telegramFiles = freshTelegramFiles
                             val msg = buildString {
                                 val anythingFreed = freed > 0 || chunksFreed > 0 ||
-                                    streamCleared > 0 || telegramTrim.bytesFreed > 0
+                                    telegramTrim.bytesFreed > 0
                                 append(if (anythingFreed) "Cache cleared" else "Cache is already empty")
                                 if (chunksFreed > 0) {
                                     append(" + ${chunksFreed / (1024 * 1024)} MB player chunks")
-                                }
-                                if (streamTotal > 0) {
-                                    if (streamCleared > 0) {
-                                        append(" + $streamCleared stream file(s) cleared")
-                                    } else {
-                                        append(" (stream cache needs the Telegram module update)")
-                                    }
                                 }
                                 if (telegramTrim.bytesFreed > 0) {
                                     append(" + ${telegramTrim.bytesFreed / (1024 * 1024)} MB Telegram files")

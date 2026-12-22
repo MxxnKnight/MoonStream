@@ -118,8 +118,21 @@ object ScanPrefs {
         prefs(context).edit().putInt(KEY_ANIME_NUMBERING, if (absolute) 1 else 0).apply()
     }
 
-    fun isAutoScan(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_AUTO_SCAN, true)
+    fun isAutoScan(context: Context): Boolean {
+        // Safety migration (moon 2026-12-22, after the Telegram account
+        // freeze): auto-scan on open used to default ON, so every app
+        // open fetched history from every channel without the user
+        // asking. Turn it off once for existing installs too; moon can
+        // switch it back on in Settings if he wants it.
+        val p = prefs(context)
+        if (!p.getBoolean("auto_scan_safety_v1", false)) {
+            p.edit()
+                .putBoolean(KEY_AUTO_SCAN, false)
+                .putBoolean("auto_scan_safety_v1", true)
+                .apply()
+        }
+        return p.getBoolean(KEY_AUTO_SCAN, false)
+    }
 
     fun setAutoScan(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean(KEY_AUTO_SCAN, value).apply()

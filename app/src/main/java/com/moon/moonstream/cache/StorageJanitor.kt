@@ -2,10 +2,8 @@ package com.moon.moonstream.cache
 
 import android.content.Context
 import com.moon.moonstream.backend.BackendProvider
-import com.moon.moonstream.index.db.MsDatabase
 import com.moon.moonstream.util.AppLog
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,17 +22,6 @@ object StorageJanitor {
     /** Stream cache above this triggers an automatic cleanup. */
     const val AUTO_CLEAN_THRESHOLD_MB = 500L
 
-    /** Files played more recently than this are never auto-purged. */
-    private const val RECENT_PLAY_DAYS = 7L
-
-    /** Max Telegram copies dropped in one auto-clean run. Each purge
-     *  can cost a Telegram lookup, so the run stays bounded. */
-    private const val MAX_PURGE_PER_RUN = 200
-
-    /** Max purge passes in one auto-clean run (25 x 200 = 5000 files,
-     *  the whole library and then some). Each pass takes ~1s. */
-    private const val MAX_CLEAN_PASSES = 25
-
     /** What TDLib's file cache is trimmed back to on an auto-clean —
      *  well under the trigger, so the next run is not immediate. */
     private const val AUTO_CLEAN_TARGET_MB = 250L
@@ -44,10 +31,6 @@ object StorageJanitor {
      *  stays on the phone. Files touched in the last 30 seconds are
      *  spared by the trim itself, so an in-flight download is safe. */
     private const val PLAYER_CLOSE_TARGET_MB = 0L
-
-    /** Purge attempts remembered for a day, so consecutive runs make
-     *  progress down the list instead of retrying the same head. */
-    private const val ATTEMPT_MEMORY_MS = 24L * 60L * 60L * 1000L
 
     /** Files touched this recently are never trimmed: an update
      *  download in progress, or an APK that just landed. */
@@ -64,20 +47,13 @@ object StorageJanitor {
     private const val PREFS = "moonstream_prefs"
     private const val KEY_CACHE_MAX_MB = "cache_max_mb"
 
-    private val attemptedRecently = ConcurrentHashMap<Long, Long>()
-
     /**
      * Automatic cleanup (moon's pick 2026-11-20). Runs on app start
      * and after the player closes. If the stream cache (Telegram's
      * downloaded bytes plus our player chunks) is over 500 MB, first
-     * drops our leftover chunks, then drops Telegram's copies of
-     * files not played in the last 7 days, oldest first, in passes of
-     * 200 until the cache is under the threshold or nothing is left
-     * to drop (one pass freed 0 MB on moon's phone — most picked
-     * files never held bytes). Files a playback is holding are
-     * skipped. Purging only drops TDLib's
-     * cached copy — the library entry stays, and the bytes download
-     * again on the next play.
+     * drops our leftover chunks, then asks TDLib to trim its own
+     * downloaded copies. The library entry stays, and the bytes
+     * download again on the next play.
      */
     suspend fun maybeAutoClean(context: Context) {
         try {
@@ -86,28 +62,11 @@ object StorageJanitor {
             if (before <= threshold) return
             val chunksFreed = withContext(Dispatchers.IO) { TdStreamCache.clear(context) }
             var after = CacheManager.streamCacheBytes(context)
-            var purged = 0
-            var passes = 0
-            // One pass drops at most 200 copies and most of them never
-            // held bytes (moon's 2026-11-20 log: 200 dropped, 0 MB freed),
-            // so keep passing until the cache is under the threshold or
-            // nothing is left to drop. Each pass takes the next 200
-            // (attempted files are remembered for 24h), so the loop walks
-            // the whole library instead of stopping at the first 200
-            // empty deletes.
-            while (after > threshold && passes < MAX_CLEAN_PASSES) {
-                val purgedThisPass = purgeStaleTelegramCopies(context)
-                passes++
-                if (purgedThisPass == 0) break
-                purged += purgedThisPass
-                after = CacheManager.streamCacheBytes(context)
-            }
-            // The per-file deletes above only reach files the library still
-            // maps to a message. Everything else TDLib downloaded (a file
-            // served to Stremio/Nuvio whose row is gone, an interrupted
-            // download, an old entry) was un-clearable and is exactly what
-            // kept the folder at hundreds of MB. TDLib's own OptimizeStorage
-            // drops those, so the bytes actually leave the phone.
+            // No per-file purge loop (removed 2026-12-22): walking the
+            // library asking Telegram about file after file is exactly
+            // the automation-shaped traffic we are removing after the
+            // account freeze. TDLib's own OptimizeStorage below drops
+            // the same bytes with one local call and no server requests.
             var remaining = -1
             if (after > threshold) {
                 remaining = BackendProvider.backend.trimDownloadCache(
@@ -121,8 +80,7 @@ object StorageJanitor {
                 "CACHE",
                 "auto-cleanup: stream cache ${before / mb} MB over " +
                     "${AUTO_CLEAN_THRESHOLD_MB} MB — freed ${(before - after) / mb} MB " +
-                    "(chunks ${chunksFreed / mb} MB, $purged Telegram copies dropped in " +
-                    "$passes passes, TDLib left " +
+                    "(chunks ${chunksFreed / mb} MB, TDLib left " +
                     (if (remaining >= 0) "$remaining file(s)" else "n/a") + ") — " +
                     "now ${after / mb} MB",
             )
@@ -132,49 +90,12 @@ object StorageJanitor {
     }
 
     /**
-     * Drops Telegram's cached copies of files not played in 7 days,
-     * oldest first, up to MAX_PURGE_PER_RUN. Returns how many were
-     * dropped. Files a playback holds are skipped. Used by the
-     * auto-cleanup and by cap enforcement.
-     */
-    suspend fun purgeStaleTelegramCopies(context: Context): Int {
-        val db = MsDatabase.get(context)
-        val cutoff = System.currentTimeMillis() - RECENT_PLAY_DAYS * 24L * 60L * 60L * 1000L
-        val now = System.currentTimeMillis()
-        attemptedRecently.entries.removeIf { now - it.value > ATTEMPT_MEMORY_MS }
-        val lastPlayed = db.watchProgressDao().getAll()
-            .groupBy { it.streamFileId }
-            .mapValues { (_, rows) -> rows.maxOf { it.playedAt } }
-        val candidates = db.streamDao().getAll()
-            .filter { f ->
-                !TdStreamCache.isActive(f.channelId, f.messageId) &&
-                    (lastPlayed[f.id] ?: 0L) < cutoff &&
-                    !attemptedRecently.containsKey(f.id)
-            }
-            .sortedBy { lastPlayed[it.id] ?: 0L }
-            .take(MAX_PURGE_PER_RUN)
-        var purged = 0
-        val backend = BackendProvider.backend
-        for (f in candidates) {
-            attemptedRecently[f.id] = System.currentTimeMillis()
-            try {
-                if (backend.deleteCachedFile(f.channelId, f.messageId)) purged++
-            } catch (e: Exception) {
-                // One failure never stops the run.
-            }
-        }
-        return purged
-    }
-
-    /**
      * Enforces the Cache MB cap from Settings (moon's pick
      * 2026-11-20 — the cap was display-only until now). Runs on app
      * start and after an update APK lands. Measures the whole cache
      * (app cache dir + Telegram's downloaded video bytes): trims
      * cacheDir back under the cap first, oldest files first, then
-     * drops Telegram copies of files unplayed 7+ days if still over.
-     * Files played in the last 7 days are never purged, so the total
-     * can stay over the cap until they age out. Never touches Coil's
+     * asks TDLib to trim its own cache if still over. Never touches Coil's
      * poster cache (Coil caps it at 50 MB itself), and never deletes
      * a file touched in the last 10 minutes (an update download in
      * progress or an APK that just landed). A cap of 0 means
@@ -224,13 +145,9 @@ object StorageJanitor {
             val over = used
             val cacheFreed = withContext(Dispatchers.IO) { trimCacheDir(context, used - cap) }
             used = CacheManager.totalCacheBytes(context)
-            var purged = 0
-            if (used > cap) {
-                purged = purgeStaleTelegramCopies(context)
-                used = CacheManager.totalCacheBytes(context)
-            }
-            // Still over? Let TDLib drop its own cache down to the cap —
-            // the per-file deletes cannot reach files the library lost.
+            // Still over? Let TDLib drop its own cache down to the cap.
+            // (The old per-file purge loop was removed 2026-12-22: it
+            // asked Telegram about up to 200 files per run.)
             if (used > cap) {
                 BackendProvider.backend.trimDownloadCache(cap, keepRecentSeconds = 60)
                 used = CacheManager.totalCacheBytes(context)
@@ -238,8 +155,7 @@ object StorageJanitor {
             AppLog.i(
                 "CACHE",
                 "cache cap: total ${over / mb} MB over ${maxMb} MB cap — " +
-                    "trimmed ${cacheFreed / mb} MB from app cache, dropped " +
-                    "$purged stale Telegram copies — now ${used / mb} MB",
+                    "trimmed ${cacheFreed / mb} MB from app cache — now ${used / mb} MB",
             )
         } catch (e: Exception) {
             AppLog.w("CACHE", "cache cap enforcement failed: ${e.message}")
@@ -291,14 +207,10 @@ object StorageJanitor {
     /**
      * Settings → Clear Cache's Telegram half: asks TDLib to drop every
      * downloaded video/document/audio file, not just the ones the library
-     * still maps to a message ([purgeStaleTelegramCopies] could never
-     * reach the rest, which is why the folder survived a clear).
+     * still maps to a message (which is why the folder survived a clear).
      *
-     * Runs *before* the per-file deletes in Settings, whose result says
-     * whether they can be skipped: when TDLib reports nothing left, every
-     * deleteCachedFile would only confirm an empty cache, one Telegram
-     * round trip per library row (moon's 2026-11-20 — the button felt
-     * slow on a big library).
+     * This is the whole Telegram half now: the old per-file delete
+     * loop over the whole library was removed on 2026-12-22.
      */
     suspend fun clearTelegramCache(context: Context): TelegramTrim {
         return try {

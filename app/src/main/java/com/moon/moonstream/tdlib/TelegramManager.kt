@@ -1,11 +1,15 @@
 package com.moon.moonstream.tdlib
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlin.coroutines.resume
 import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
@@ -16,6 +20,13 @@ class TelegramManager private constructor(private val context: Context) {
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
+
+    // Telegram safety gate (moon 2026-12-22, after the account freeze):
+    // server-facing requests are paced, and a FloodWait answer pauses
+    // every later server request instead of letting loops hammer on.
+    private val paceMutex = Mutex()
+    private var lastServerRequestAt = 0L
+    @Volatile private var floodCooldownUntil = 0L
 
     private var apiId: Int = 0
     private var apiHash: String = ""
@@ -139,7 +150,56 @@ class TelegramManager private constructor(private val context: Context) {
         client?.send(TdApi.LogOut(), null)
     }
 
-    suspend fun <T : TdApi.Object> send(query: TdApi.Function<T>): Result<T> =
+    /** Requests that can reach Telegram's servers. Local TDLib reads
+     *  (GetFile, ReadFilePart, GetChat, GetChats) and playback downloads
+     *  are not paced: pacing those would only stall the player. */
+    private fun isServerFacing(query: TdApi.Function<*>): Boolean =
+        query is TdApi.GetChatHistory ||
+            query is TdApi.GetMessage ||
+            query is TdApi.SearchChatMessages ||
+            query is TdApi.LoadChats ||
+            query is TdApi.SendMessage ||
+            query is TdApi.DeleteMessages
+
+    /** Seconds Telegram asked us to wait, or null when this error is
+     *  not a flood/rate-limit answer. Telegram sends FLOOD_WAIT_X
+     *  (code 420) or "retry after X" (code 429); the number is a
+     *  mandatory pause, never a hint to retry sooner. */
+    private fun floodWaitSeconds(code: Int, message: String): Long? {
+        val patterns = listOf(
+            Regex("FLOOD_(?:PREMIUM_)?WAIT_(\d+)", RegexOption.IGNORE_CASE),
+            Regex("retry after (\d+)", RegexOption.IGNORE_CASE),
+            Regex("wait of (\d+) seconds", RegexOption.IGNORE_CASE),
+        )
+        for (pattern in patterns) {
+            pattern.find(message)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
+        }
+        return if (code == 420 || code == 429) 60L else null
+    }
+
+    /** Spaces server-facing request starts at least 400 ms apart and
+     *  honours a running FloodWait cooldown. A cooldown longer than
+     *  two minutes fails fast WITHOUT sending anything, so a loop
+     *  stops instead of queueing up requests against the limit. */
+    private suspend fun paceServerRequest(): Result<Unit> {
+        paceMutex.withLock {
+            val now = SystemClock.elapsedRealtime()
+            val cooldownLeft = floodCooldownUntil - now
+            if (cooldownLeft > 120_000L) {
+                return Result.failure(
+                    Exception(
+                        "Telegram flood wait: ${cooldownLeft / 1000}s left, request not sent",
+                    ),
+                )
+            }
+            val wait = maxOf(lastServerRequestAt + 400L - now, cooldownLeft)
+            if (wait > 0L) delay(wait)
+            lastServerRequestAt = SystemClock.elapsedRealtime()
+        }
+        return Result.success(Unit)
+    }
+
+    private suspend fun <T : TdApi.Object> sendOnce(query: TdApi.Function<T>): Result<T> =
         suspendCancellableCoroutine { cont ->
             val c = client
             if (c == null) {
@@ -155,6 +215,40 @@ class TelegramManager private constructor(private val context: Context) {
                 }
             }
         }
+
+    suspend fun <T : TdApi.Object> send(query: TdApi.Function<T>): Result<T> {
+        val serverFacing = isServerFacing(query)
+        if (serverFacing) {
+            val paced = paceServerRequest()
+            if (paced.isFailure) {
+                @Suppress("UNCHECKED_CAST")
+                return paced as Result<T>
+            }
+        }
+        var result = sendOnce(query)
+        // One retry, only for a short flood wait on a server-facing
+        // request, and only after the full wait Telegram named.
+        // Longer waits are recorded as a cooldown and returned as a
+        // failure so callers stop instead of retrying into the limit.
+        val errorText = result.exceptionOrNull()?.message.orEmpty()
+        val code = Regex("TDLib error (\d+):").find(errorText)
+            ?.groupValues?.get(1)?.toIntOrNull() ?: 0
+        val waitSeconds = if (result.isFailure) floodWaitSeconds(code, errorText) else null
+        if (waitSeconds != null) {
+            floodCooldownUntil =
+                SystemClock.elapsedRealtime() + waitSeconds * 1000L
+            Log.w(
+                "TelegramManager",
+                "Telegram flood wait ${waitSeconds}s — pausing server requests",
+            )
+            if (serverFacing && waitSeconds in 1L..60L) {
+                delay(waitSeconds * 1000L + 1_000L)
+                val paced = paceServerRequest()
+                if (paced.isSuccess) result = sendOnce(query)
+            }
+        }
+        return result
+    }
 
     companion object {
         @Volatile

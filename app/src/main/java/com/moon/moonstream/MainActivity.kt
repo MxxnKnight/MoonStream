@@ -221,7 +221,8 @@ fun MoonStreamApp(telegramManager: com.moon.moonstream.tdlib.TelegramManager) {
     // Auto-scan on app open (moon's pick 2026-11-06, option 1): once per
     // launch, when Telegram is Ready, quietly run an incremental scan of all
     // channels so new files appear in the library by themselves. Guarded by
-    // the Settings toggle (ScanPrefs.isAutoScan, default on) and by
+    // the Settings toggle (ScanPrefs.isAutoScan, default off since
+    // 2026-12-22) and by
     // ScanService's own running flag, so a second start is ignored.
     var autoScanDone by remember { mutableStateOf(false) }
 

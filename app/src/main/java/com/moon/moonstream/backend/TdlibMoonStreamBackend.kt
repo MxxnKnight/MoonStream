@@ -15,9 +15,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -58,14 +55,11 @@ class TdlibMoonStreamBackend(
                 return emptyList()
             }
             val chatIds = chatsResult.getOrThrow().chatIds.toList()
-            // Fetch chats in parallel batches. The old one-by-one loop could
-            // take a long time on accounts with hundreds of chats.
-            val chats = coroutineScope {
-                chatIds.chunked(32).flatMap { chunk ->
-                    chunk.map { chatId ->
-                        async { telegramManager.send(TdApi.GetChat(chatId)).getOrNull() }
-                    }.awaitAll()
-                }
+            // One by one, never parallel batches (moon 2026-12-22):
+            // GetChat is normally local, but firing 32 at once is
+            // exactly the burst shape we are removing everywhere.
+            val chats = chatIds.map { chatId ->
+                telegramManager.send(TdApi.GetChat(chatId)).getOrNull()
             }
             chats.mapNotNull { chat ->
                 val type = chat?.type as? TdApi.ChatTypeSupergroup
@@ -84,14 +78,10 @@ class TdlibMoonStreamBackend(
     override suspend fun channelTitles(channelIds: List<Long>): Map<Long, String> {
         if (channelIds.isEmpty()) return emptyMap()
         return try {
-            coroutineScope {
-                channelIds.distinct().map { channelId ->
-                    async {
-                        val chat = telegramManager.send(TdApi.GetChat(channelId)).getOrNull()
-                        if (chat == null) null else channelId to chat.title
-                    }
-                }.awaitAll().filterNotNull().toMap()
-            }
+            channelIds.distinct().mapNotNull { channelId ->
+                val chat = telegramManager.send(TdApi.GetChat(channelId)).getOrNull()
+                if (chat == null) null else channelId to chat.title
+            }.toMap()
         } catch (e: Exception) {
             Log.e("TdlibBackend", "channelTitles exception", e)
             emptyMap()
@@ -711,7 +701,10 @@ class TdlibMoonStreamBackend(
         }
     }
 
+    @Volatile private var cachedMe: MsProfile? = null
+
     override suspend fun getMe(): MsProfile {
+        cachedMe?.let { return it }
         return try {
             val result = telegramManager.send(TdApi.GetMe())
             if (result.isFailure) {
@@ -719,12 +712,14 @@ class TdlibMoonStreamBackend(
                 return MsProfile(id = 0, firstName = "Telegram User", username = null, phone = "")
             }
             val user = result.getOrThrow()
-            MsProfile(
+            val profile = MsProfile(
                 id = user.id,
                 firstName = user.firstName,
                 username = user.usernames?.activeUsernames?.firstOrNull()?.let { "@$it" },
                 phone = user.phoneNumber,
             )
+            if (profile.id != 0L) cachedMe = profile
+            profile
         } catch (e: Exception) {
             Log.e("TdlibBackend", "getMe exception", e)
             MsProfile(id = 0, firstName = "Telegram User", username = null, phone = "")
@@ -857,7 +852,7 @@ class TdlibMoonStreamBackend(
                     if (remote != null && remote.isUploadingCompleted) return true
                 }
             }
-            kotlinx.coroutines.delay(400)
+            kotlinx.coroutines.delay(2_000)
         }
         return false
     }
@@ -991,7 +986,7 @@ class TdlibMoonStreamBackend(
                     path = file.local?.path
                     break
                 }
-                kotlinx.coroutines.delay(300)
+                kotlinx.coroutines.delay(1_000)
             }
             val localPath = path
             if (!localPath.isNullOrBlank()) {

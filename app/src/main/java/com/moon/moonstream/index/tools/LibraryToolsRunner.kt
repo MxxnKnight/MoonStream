@@ -122,14 +122,17 @@ object LibraryToolsRunner {
                         // into a flood of failed requests.
                         null -> {
                             unchecked++
-                            if (unchecked >= 5) {
+                            if (unchecked >= 3) {
                                 floodWait = true
                                 break
                             }
                         }
                         true -> { /* alive */ }
                     }
-                    delay(250)
+                    // One Telegram lookup per second at most
+                    // (2026-12-22): this tool walks the whole library,
+                    // so it must never look like a request flood.
+                    delay(1_000)
                 }
                 // Fix the counts of entries a dead file was taken out of, and
                 // drop entries that are now empty (but keep any that still

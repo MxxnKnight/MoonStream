@@ -55,19 +55,20 @@ data class ScanTarget(
 object ScanManager {
     private const val TAG = "ScanManager"
     private const val PAGE_SIZE = 100
-    private const val PAGE_DELAY_MS = 350L
-    private const val CHANNEL_DELAY_MS = 1_500L
+    private const val PAGE_DELAY_MS = 700L
+    private const val CHANNEL_DELAY_MS = 2_500L
     /** Pause after each FRESH provider lookup in a re-check (moon's API
      *  care) — cache hits are free and unpaced. */
     private const val RECHECK_PROVIDER_DELAY_MS = 300L
 
     /**
      * How many pages (× [PAGE_SIZE]) past the cursor a quick scan keeps
-     * looking for edited captions. Three pages ≈ the newest 300 messages:
-     * that is where uploaders actually fix a typo, and it costs 3 extra
-     * requests per channel instead of a full rescan.
+     * looking for edited captions. One page ≈ the newest 100 messages:
+     * that is where uploaders actually fix a typo, and it costs 1 extra
+     * request per channel instead of a full rescan (cut from 3 pages
+     * on 2026-12-22 to keep scan traffic light after the account freeze).
      */
-    private const val EDIT_LOOKBACK_PAGES = 3
+    private const val EDIT_LOOKBACK_PAGES = 1
 
     /** Subtitle extensions the scanner indexes instead of treating as video. */
     private val SUBTITLE_EXTS = setOf("srt", "ass", "ssa", "vtt", "sub", "smi")
