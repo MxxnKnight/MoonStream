@@ -47,34 +47,6 @@ class TdlibMoonStreamBackend(
         }
     }
 
-    override suspend fun listChannels(): List<MsChannel> {
-        return try {
-            val chatsResult = telegramManager.send(TdApi.GetChats(null, 500))
-            if (chatsResult.isFailure) {
-                Log.e("TdlibBackend", "listChannels GetChats failed", chatsResult.exceptionOrNull())
-                return emptyList()
-            }
-            val chatIds = chatsResult.getOrThrow().chatIds.toList()
-            // One by one, never parallel batches (moon 2026-12-22):
-            // GetChat is normally local, but firing 32 at once is
-            // exactly the burst shape we are removing everywhere.
-            val chats = chatIds.map { chatId ->
-                telegramManager.send(TdApi.GetChat(chatId)).getOrNull()
-            }
-            chats.mapNotNull { chat ->
-                val type = chat?.type as? TdApi.ChatTypeSupergroup
-                if (chat != null && type?.isChannel == true) {
-                    MsChannel(id = chat.id, title = chat.title)
-                } else {
-                    null
-                }
-            }
-        } catch (e: Exception) {
-            Log.e("TdlibBackend", "listChannels exception", e)
-            emptyList()
-        }
-    }
-
     override suspend fun channelTitles(channelIds: List<Long>): Map<Long, String> {
         if (channelIds.isEmpty()) return emptyMap()
         return try {
@@ -634,6 +606,23 @@ class TdlibMoonStreamBackend(
             val again = telegramManager.send(TdApi.GetChat(channelId))
             if (again.isSuccess) return@withLock true
             if (!isChatNotFound(again)) return@withLock false
+            // Targeted load first (moon 2026-12-22): an added channel
+            // is a supergroup, so ask TDLib for that one chat directly
+            // instead of paging through the whole chat list. Only if
+            // TDLib does not know the supergroup yet (fresh login) do
+            // we fall back to loading chat-list pages below.
+            if (channelId < -1_000_000_000_000L) {
+                val supergroupId = -channelId - 1_000_000_000_000L
+                val targeted = telegramManager.send(
+                    TdApi.CreateSupergroupChat(supergroupId, false),
+                )
+                if (targeted.isSuccess &&
+                    telegramManager.send(TdApi.GetChat(channelId)).isSuccess
+                ) {
+                    AppLog.i("TDSTREAM", "chat $channelId loaded directly")
+                    return@withLock true
+                }
+            }
             if (!mainListLoaded && loadChatList(channelId, TdApi.ChatListMain())) {
                 return@withLock true
             }

@@ -22,12 +22,6 @@ enum class BackendAuthState {
     READY,      // session is live; channels/messages/files are readable
 }
 
-/** A Telegram channel (or group) the backend can read. */
-data class MsChannel(
-    val id: Long,
-    val title: String,
-)
-
 /** One file-bearing message inside a channel. */
 data class MsMessage(
     /** Telegram message id (unique inside its channel). */
@@ -65,13 +59,9 @@ interface MoonStreamBackend {
     /** Observed by the app to decide login screen vs main screens. */
     val authState: StateFlow<BackendAuthState>
 
-    /**
-     * All channels/groups the session can read, newest activity first.
-     * Returns an empty list (never null, never throws for "no channels").
-     */
-    suspend fun listChannels(): List<MsChannel>
-
-    /** Live titles for already-added channels only; avoids listing every chat. */
+    /** Live titles for already-added channels only; never lists every chat
+     *  (the old all-chats listing was removed 2026-12-22 — only added
+     *  channels are ever looked at). */
     suspend fun channelTitles(channelIds: List<Long>): Map<Long, String> = emptyMap()
 
     /**

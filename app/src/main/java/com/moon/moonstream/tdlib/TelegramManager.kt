@@ -151,13 +151,14 @@ class TelegramManager private constructor(private val context: Context) {
     }
 
     /** Requests that can reach Telegram's servers. Local TDLib reads
-     *  (GetFile, ReadFilePart, GetChat, GetChats) and playback downloads
+     *  (GetFile, ReadFilePart, GetChat) and playback downloads
      *  are not paced: pacing those would only stall the player. */
     private fun isServerFacing(query: TdApi.Function<*>): Boolean =
         query is TdApi.GetChatHistory ||
             query is TdApi.GetMessage ||
             query is TdApi.SearchChatMessages ||
             query is TdApi.LoadChats ||
+            query is TdApi.CreateSupergroupChat ||
             query is TdApi.SendMessage ||
             query is TdApi.DeleteMessages
 

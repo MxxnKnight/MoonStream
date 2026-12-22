@@ -86,7 +86,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.moon.moonstream.backend.BackendAuthState
 import com.moon.moonstream.backend.BackendProvider
-import com.moon.moonstream.backend.MsChannel
 import com.moon.moonstream.index.db.ChannelConfigEntity
 import com.moon.moonstream.index.db.ChannelBreakdown
 import com.moon.moonstream.index.db.MediaItemEntity
