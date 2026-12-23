@@ -160,8 +160,12 @@ class ScanService : Service() {
         scanJob = scope.launch {
             try {
                 updateNotification("Scanning ${targets.size} channel(s)…")
-                ScanManager.scanAll(this@ScanService, BackendProvider.backend, targets, mode)
-                runAutoBackupIfChanged()
+                val completed = ScanManager.scanAll(
+                    this@ScanService, BackendProvider.backend, targets, mode,
+                )
+                // Stopped early (frozen/deleted account): send nothing
+                // more to Telegram, not even the backup.
+                if (completed) runAutoBackupIfChanged()
             } catch (e: CancellationException) {
                 Log.i(TAG, "scan stopped")
             } catch (e: Exception) {

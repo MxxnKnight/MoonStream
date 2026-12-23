@@ -77,6 +77,18 @@ interface MoonStreamBackend {
     ): List<MsMessage>
 
     /**
+     * Same as [fetchMessages], but a Telegram failure THROWS instead of
+     * looking like an empty channel. The scanner uses this: a frozen or
+     * deleted account must stop the scan with an error, never read as
+     * "nothing new" (moon 2026-12-23).
+     */
+    suspend fun fetchMessagesChecked(
+        channelId: Long,
+        fromMessageId: Long,
+        limit: Int,
+    ): List<MsMessage> = fetchMessages(channelId, fromMessageId, limit)
+
+    /**
      * Raw bytes of a file, for the future streaming server (Phase 4/5).
      * Reads [length] bytes starting at [offset]. The implementation may
      * return fewer bytes at end-of-file, but never more than asked.

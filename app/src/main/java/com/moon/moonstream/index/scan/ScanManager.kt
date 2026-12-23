@@ -99,13 +99,19 @@ object ScanManager {
      * Scans every target in order. Safe to call from a foreground service;
      * reports live progress through [ScanUiState].
      */
+    /**
+     * Returns false when the run stopped early because Telegram would
+     * not answer (frozen/deleted account, flood wait, repeated
+     * failures) — the caller then skips the post-scan backup instead
+     * of sending more requests into a dead account.
+     */
     suspend fun scanAll(
         context: Context,
         backend: MoonStreamBackend,
         targets: List<ScanTarget>,
         mode: ScanMode,
-    ) {
-        if (targets.isEmpty()) return
+    ): Boolean {
+        if (targets.isEmpty()) return true
         val db = MsDatabase.get(context)
         val tmdbKey = ScanPrefs.getTmdbKey(context)
         val omdbKey = ScanPrefs.getOmdbKey(context)
@@ -129,18 +135,44 @@ object ScanManager {
 
         com.moon.moonstream.util.AppLog.i("SCAN", "Starting scan of ${targets.size} channel(s)")
         ScanUiState.beginRun(targets.map { it.channelId to it.title })
+        var stoppedEarly = false
+        val failedChannels = mutableListOf<String>()
+        var consecutiveFailures = 0
         try {
-            targets.forEachIndexed { index, target ->
+            for ((index, target) in targets.withIndex()) {
                 try {
                     scanOneChannel(db, backend, target, mode, tmdbKey, omdbKey, metaCache, animeCache, absoluteAnime, posterStyle, fanartKey, fanartCache, replaceSameQuality)
+                    ScanUiState.markDone(target.channelId)
+                    consecutiveFailures = 0
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    // Telegram did not give (moon 2026-12-23): never read
+                    // a failure as an empty channel, never keep hammering
+                    // the next 25 channels on a frozen/deleted account.
                     Log.e(TAG, "channel ${target.channelId} failed: ${e.message}")
                     com.moon.moonstream.util.AppLog.e("SCAN", "Channel ${target.title} failed: ${e.message}")
+                    ScanUiState.markFailed(target.channelId)
+                    failedChannels += target.title
+                    consecutiveFailures++
+                    val accountLevel = isAccountLevelError(e.message)
+                    if (accountLevel || consecutiveFailures >= 3) {
+                        stoppedEarly = true
+                        val reason = friendlyTelegramError(e.message)
+                        ScanUiState.setError("Scan stopped — $reason")
+                        com.moon.moonstream.ui.components.MsToast.show(
+                            "Scan stopped — $reason. Library kept as it was.",
+                        )
+                        break
+                    }
                 }
-                ScanUiState.markDone(target.channelId)
                 if (index < targets.lastIndex) delay(CHANNEL_DELAY_MS)
+            }
+            if (!stoppedEarly && failedChannels.isNotEmpty()) {
+                val msg = "Couldn't scan ${failedChannels.size} channel(s): " +
+                    failedChannels.joinToString(", ")
+                ScanUiState.setError(msg)
+                com.moon.moonstream.ui.components.MsToast.show(msg)
             }
         } finally {
           if (currentCoroutineContext().isActive) {
@@ -178,8 +210,44 @@ object ScanManager {
             ScanUiState.finishRun()
             com.moon.moonstream.util.AppLog.i(
                 "SCAN",
-                if (currentCoroutineContext().isActive) "Scan complete" else "Scan stopped",
+                when {
+                    !currentCoroutineContext().isActive -> "Scan stopped"
+                    stoppedEarly -> "Scan stopped early — Telegram would not answer"
+                    failedChannels.isNotEmpty() ->
+                        "Scan complete with ${failedChannels.size} failed channel(s)"
+                    else -> "Scan complete"
+                },
             )
+        }
+        return !stoppedEarly
+    }
+
+    /** Errors that mean the ACCOUNT is the problem (frozen, deleted,
+     *  logged out, flood-limited): scanning more channels can only
+     *  make it worse, so the whole run stops at the first one. */
+    private fun isAccountLevelError(message: String?): Boolean {
+        val text = message?.lowercase().orEmpty()
+        return listOf(
+            "401", "403", "420", "429", "flood", "auth", "unauthorized",
+            "forbidden", "deactivated", "frozen", "session", "account",
+            "user_deactivated", "phone_number_banned", "not logged",
+        ).any { it in text }
+    }
+
+    /** Plain-words version of a Telegram error for the toast/panel. */
+    private fun friendlyTelegramError(message: String?): String {
+        val text = message?.lowercase().orEmpty()
+        return when {
+            "flood" in text || "420" in text || "429" in text ->
+                "Telegram asked us to wait (rate limit)"
+            "deactivated" in text || "deleted" in text ->
+                "this Telegram account looks deleted"
+            "frozen" in text || "403" in text || "forbidden" in text ->
+                "Telegram is refusing this account (frozen or restricted)"
+            "401" in text || "auth" in text || "unauthorized" in text ||
+                "session" in text ->
+                "Telegram session is no longer logged in"
+            else -> "Telegram didn't answer (${message?.take(80) ?: "unknown error"})"
         }
     }
 
@@ -432,6 +500,11 @@ object ScanManager {
         val channelId = target.channelId
 
         if (mode == ScanMode.FROM_SCRATCH) {
+            // Prove Telegram answers for this channel BEFORE wiping its
+            // rows (moon 2026-12-23): on a frozen/deleted account the
+            // old order deleted the channel from the library and then
+            // found nothing to rebuild it with. One paced request.
+            backend.fetchMessagesChecked(channelId, Long.MAX_VALUE, 1)
             // Files first, then only entries left empty (moon's 2026-11-06
             // grouping: an entry can hold files from several channels, so
             // wiping one channel must not delete the shared entry).
@@ -477,13 +550,23 @@ object ScanManager {
             currentCoroutineContext().ensureActive()
             val tgStart = System.currentTimeMillis()
             val page = try {
-                backend.fetchMessages(channelId, fromId, PAGE_SIZE)
+                backend.fetchMessagesChecked(channelId, fromId, PAGE_SIZE)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                // A failure is NOT an empty channel (moon 2026-12-23).
+                // Push the counters gathered so far, then let scanAll
+                // decide: stop the run or skip this channel. Cursor and
+                // "synced" stamp are deliberately not touched.
                 Log.e(TAG, "fetchMessages failed ch=$channelId: ${e.message}")
                 com.moon.moonstream.util.AppLog.e("TG", "fetchMessages ch=$channelId failed: ${e.message}")
-                break
+                ScanUiState.addTotals(
+                    indexed - repIndexed,
+                    existing - repExisting,
+                    unmatched - repUnmatched,
+                    checked - repChecked,
+                )
+                throw e
             }
             // TG log (moon's pick #2): what Telegram gave us.
             com.moon.moonstream.util.AppLog.d(

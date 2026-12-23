@@ -228,6 +228,7 @@ fun ChannelsScreen(
     val recheck by ScanUiState.recheck.collectAsState()
     val panelVisible by ScanUiState.panelVisible.collectAsState()
     val panelFinished by ScanUiState.panelFinished.collectAsState()
+    val scanError by ScanUiState.errorMessage.collectAsState()
 
     var menuFor by remember { mutableStateOf<Long?>(null) }
     var confirmRemove by remember { mutableStateOf<UiChannel?>(null) }
@@ -435,7 +436,9 @@ fun ChannelsScreen(
         }
     }
 
-    val doneCount = scanMap.values.count { it.state == ScanUiState.ChState.DONE }
+    val doneCount = scanMap.values.count {
+        it.state == ScanUiState.ChState.DONE || it.state == ScanUiState.ChState.FAILED
+    }
 
     Box(
         modifier = Modifier
@@ -489,7 +492,9 @@ fun ChannelsScreen(
                         finished = panelFinished,
                         doneCount = recheck?.done ?: doneCount,
                         total = recheck?.total ?: scanMap.size.coerceAtLeast(channels.size),
-                        statusText = recheck?.let { "Re-checking ${it.done}/${it.total}…" },
+                        statusText = scanError
+                            ?: recheck?.takeIf { scanning }
+                                ?.let { "Re-checking ${it.done}/${it.total}…" },
                         stats = ScanStats(totals.indexed, totals.existing, totals.unmatched, totals.checked),
                         isRecheck = recheck != null,
                         onStop = { ScanService.stop(context) },
@@ -515,7 +520,8 @@ fun ChannelsScreen(
                     channel = ch,
                     progress = prog?.progress,
                     scanning = prog?.state == ScanUiState.ChState.SCANNING,
-                    done = prog?.state == ScanUiState.ChState.DONE,
+                    done = prog?.state == ScanUiState.ChState.DONE ||
+                        prog?.state == ScanUiState.ChState.FAILED,
                     menuOpen = menuFor == ch.id,
                     onMenuOpen = { menuFor = ch.id },
                     onMenuClose = { menuFor = null },
@@ -994,6 +1000,7 @@ private fun ScanStatusCard(
     val title = when {
         isRecheck && finished -> "Re-check finished"
         isRecheck -> statusText ?: "Re-checking…"
+        finished && statusText != null -> statusText
         finished -> "Last scan finished"
         else -> statusText ?: "Scanning $doneCount/$total…"
     }

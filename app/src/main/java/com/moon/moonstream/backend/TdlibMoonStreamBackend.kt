@@ -64,16 +64,30 @@ class TdlibMoonStreamBackend(
         channelId: Long,
         fromMessageId: Long,
         limit: Int
+    ): List<MsMessage> = try {
+        fetchMessagesChecked(channelId, fromMessageId, limit)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("TdlibBackend", "fetchMessages failed", e)
+        emptyList()
+    }
+
+    override suspend fun fetchMessagesChecked(
+        channelId: Long,
+        fromMessageId: Long,
+        limit: Int
     ): List<MsMessage> {
-        return try {
-            ensureChatLoaded(channelId)
-            val result = telegramManager.send(
-                TdApi.GetChatHistory(channelId, fromMessageId, 0, limit, false)
+        ensureChatLoaded(channelId)
+        val result = telegramManager.send(
+            TdApi.GetChatHistory(channelId, fromMessageId, 0, limit, false)
+        )
+        if (result.isFailure) {
+            throw IllegalStateException(
+                result.exceptionOrNull()?.message ?: "Telegram gave no answer",
             )
-            if (result.isFailure) {
-                Log.e("TdlibBackend", "fetchMessages failed", result.exceptionOrNull())
-                return emptyList()
-            }
+        }
+        return try {
             val messages = result.getOrThrow().messages ?: return emptyList()
             messages.mapNotNull { msg ->
                 val content = msg.content
@@ -107,9 +121,11 @@ class TdlibMoonStreamBackend(
                     else -> null // skip text, stickers, etc.
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.e("TdlibBackend", "fetchMessages exception", e)
-            emptyList()
+            throw e
         }
     }
 

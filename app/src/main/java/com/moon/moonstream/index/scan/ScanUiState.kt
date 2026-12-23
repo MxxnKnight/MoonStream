@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.update
  */
 object ScanUiState {
 
-    enum class ChState { IDLE, SCANNING, DONE }
+    enum class ChState { IDLE, SCANNING, DONE, FAILED }
 
     data class ChProgress(
         val channelId: Long,
@@ -42,6 +42,11 @@ object ScanUiState {
     private val _panelVisible = MutableStateFlow(false)
     val panelVisible: StateFlow<Boolean> = _panelVisible.asStateFlow()
 
+    /** Why the last run stopped early / which channels failed, shown in
+     *  the scan panel instead of a false "finished" (moon 2026-12-23). */
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
     private val _panelFinished = MutableStateFlow(false)
     val panelFinished: StateFlow<Boolean> = _panelFinished.asStateFlow()
 
@@ -64,6 +69,7 @@ object ScanUiState {
         _panelFinished.value = false
         _panelVisible.value = true
         _recheck.value = null
+        _errorMessage.value = null
     }
 
     /** Called by ScanService when a re-check run starts. */
@@ -86,6 +92,18 @@ object ScanUiState {
                 map + (channelId to it.copy(progress = progress.coerceIn(0f, 1f)))
             } ?: map
         }
+    }
+
+    fun markFailed(channelId: Long) {
+        _channels.update { map ->
+            map[channelId]?.let {
+                map + (channelId to it.copy(state = ChState.FAILED))
+            } ?: map
+        }
+    }
+
+    fun setError(message: String?) {
+        _errorMessage.value = message
     }
 
     fun markDone(channelId: Long) {
@@ -133,6 +151,7 @@ object ScanUiState {
     fun dismissPanel() {
         _panelVisible.value = false
         _recheck.value = null
+        _errorMessage.value = null
         _panelFinished.value = false
         _channels.value = emptyMap()
     }
