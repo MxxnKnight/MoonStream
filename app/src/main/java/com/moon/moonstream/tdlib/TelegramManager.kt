@@ -168,9 +168,9 @@ class TelegramManager private constructor(private val context: Context) {
      *  mandatory pause, never a hint to retry sooner. */
     private fun floodWaitSeconds(code: Int, message: String): Long? {
         val patterns = listOf(
-            Regex("FLOOD_(?:PREMIUM_)?WAIT_(\d+)", RegexOption.IGNORE_CASE),
-            Regex("retry after (\d+)", RegexOption.IGNORE_CASE),
-            Regex("wait of (\d+) seconds", RegexOption.IGNORE_CASE),
+            Regex("FLOOD_(?:PREMIUM_)?WAIT_(\\d+)", RegexOption.IGNORE_CASE),
+            Regex("retry after (\\d+)", RegexOption.IGNORE_CASE),
+            Regex("wait of (\\d+) seconds", RegexOption.IGNORE_CASE),
         )
         for (pattern in patterns) {
             pattern.find(message)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
@@ -232,7 +232,7 @@ class TelegramManager private constructor(private val context: Context) {
         // Longer waits are recorded as a cooldown and returned as a
         // failure so callers stop instead of retrying into the limit.
         val errorText = result.exceptionOrNull()?.message.orEmpty()
-        val code = Regex("TDLib error (\d+):").find(errorText)
+        val code = Regex("TDLib error (\\d+):").find(errorText)
             ?.groupValues?.get(1)?.toIntOrNull() ?: 0
         val waitSeconds = if (result.isFailure) floodWaitSeconds(code, errorText) else null
         if (waitSeconds != null) {
